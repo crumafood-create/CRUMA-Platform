@@ -21,6 +21,25 @@ function validForm(): FormData {
 }
 
 describe('contrato de control de calidad', () => {
+  it.each(['especificacion', 'especificación'])('acepta la etiqueta de conservación %s', (fieldName) => {
+    const data = new FormData();
+    data.set('product_lot_id', 'fa000000-0000-4000-8000-000000000071');
+    data.set('idempotency_key', 'fd000000-0000-4000-8000-000000000305');
+    data.set('inspected_quantity', '2');
+    data.set('accepted_quantity', '2');
+    data.set('rejected_quantity', '0');
+    data.set('destructive_quantity', '0');
+    data.set('process_verified', 'on');
+    data.set('conservation_verified', 'on');
+    data.set('conservation_evidence', `folio=QA-29; fecha/hora=28/11 10:15; lectura=actual; ${fieldName}=rango aprobado`);
+    data.set('witness_sample_exception', 'on');
+    data.set('witness_sample_exception_reason', 'Excepcion autorizada por Calidad');
+    data.set('reason', 'Prueba del formato');
+
+    expect(buildUnderThresholdFrozenLotQualityDecisionRequest(data).conservationEvidence)
+      .toBe('folio=QA-29; fecha/hora=28/11 10:15; lectura=actual; especificacion=rango aprobado');
+  });
+
   it('valida inspección completa, distribución de cantidades y excepción testigo', () => {
     const data = new FormData();
     data.set('product_lot_id', 'fa000000-0000-4000-8000-000000000071');
@@ -31,7 +50,7 @@ describe('contrato de control de calidad', () => {
     data.set('destructive_quantity', '0');
     data.set('process_verified', 'on');
     data.set('conservation_verified', 'on');
-    data.set('conservation_evidence', 'folio=QA-27; fecha/hora=27/11 10:15; lectura=4 C; especificacion=2-5 C');
+    data.set('conservation_evidence', 'folio=QA-27; fecha/hora=27/11 10:15; lectura=lectura real; especificación=rango aprobado');
     data.set('witness_sample_exception', 'on');
     data.set('witness_sample_exception_reason', 'Responsable autorizado: revisión no destructiva');
     data.set('reason', 'Ambas piezas conformes');
@@ -43,7 +62,7 @@ describe('contrato de control de calidad', () => {
       destructiveQuantity: 0,
       processVerified: true,
       conservationVerified: true,
-      conservationEvidence: 'folio=QA-27; fecha/hora=27/11 10:15; lectura=4 C; especificacion=2-5 C',
+      conservationEvidence: 'folio=QA-27; fecha/hora=27/11 10:15; lectura=lectura real; especificacion=rango aprobado',
       witnessSampleExceptionReason: 'Responsable autorizado: revisión no destructiva',
     });
   });

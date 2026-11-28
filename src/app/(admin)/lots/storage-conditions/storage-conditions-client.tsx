@@ -244,7 +244,7 @@ function UnderThresholdQualityDecisionForm({ lot }: { lot: StorageLot }) {
     </label>
     <label className="text-sm sm:col-span-2">Evidencia positiva de conservación
       <textarea name="conservation_evidence" required maxLength={500} rows={2} className="mt-1 w-full rounded border bg-white p-2" disabled={pending}
-        placeholder="folio=QA-123; fecha/hora=27/11 10:15; lectura=4 C; especificacion=2-5 C" />
+        placeholder="folio=<folio real>; fecha/hora=<fecha y hora>; lectura=<lectura real>; especificación=<rango aprobado>" />
       <span className="mt-1 block text-xs text-gray-600">Registra folio y lectura positiva comparada con la especificación. La ausencia de registros no confirma conservación; sin evidencia positiva no aceptes piezas.</span>
     </label>
     <label className="flex items-start gap-2 text-sm sm:col-span-2">

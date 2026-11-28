@@ -240,7 +240,7 @@ export function buildUnderThresholdFrozenLotQualityDecisionRequest(
   if (!conservationEvidence) {
     throw new Error('Registra la evidencia de conservación revisada; la ausencia de registros no confirma conservación.');
   }
-  const hasPositiveConservationRecord = /^folio=\S+;\s*fecha\/hora=[^;]+;\s*lectura=[^;]+;\s*especificacion=[^;]+$/i.test(conservationEvidence);
+  const hasPositiveConservationRecord = /^folio=\S+;\s*fecha\/hora=[^;]+;\s*lectura=[^;]+;\s*especificaci[oó]n=[^;]+$/i.test(conservationEvidence);
   if (acceptedQuantity > 0 && (!processVerified || !conservationVerified || !hasPositiveConservationRecord)) {
     throw new Error('Para liberar piezas, verifica el proceso y la conservación.');
   }
@@ -260,7 +260,7 @@ export function buildUnderThresholdFrozenLotQualityDecisionRequest(
     destructiveQuantity,
     processVerified,
     conservationVerified,
-    conservationEvidence,
+    conservationEvidence: conservationEvidence.replace(/especificaci[oó]n=/i, 'especificacion='),
     witnessSampleExceptionReason,
     reason,
     idempotencyKey,

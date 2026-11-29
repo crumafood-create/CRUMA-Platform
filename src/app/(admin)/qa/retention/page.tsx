@@ -73,17 +73,30 @@ export default async function QualityRetentionPage({
         </form>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead><tr><th className="p-2">Fecha</th><th className="p-2">Muestras en custodia</th><th className="p-2">Cantidad</th><th className="p-2">Registrado</th></tr></thead>
+            <thead><tr><th className="p-2">Fecha</th><th className="p-2">Muestras en custodia</th><th className="p-2">Cantidad</th><th className="p-2">Producto, lote y cantidad</th><th className="p-2">Registrado</th></tr></thead>
             <tbody>
               {dailyCloses.map((close) => (
                 <tr key={close.close_date} className="border-t">
                   <td className="p-2">{close.close_date}</td>
                   <td className="p-2">{close.retained_sample_count}</td>
                   <td className="p-2">{close.retained_quantity} piezas</td>
+                  <td className="p-2">
+                    {close.items.length ? (
+                      <ul className="space-y-1">
+                        {close.items.map((item) => (
+                          <li key={item.id}>
+                            <span className="font-medium">{item.product_name}</span>
+                            {' · lote '}{item.lot_number}
+                            {' · '}{item.quantity} piezas
+                          </li>
+                        ))}
+                      </ul>
+                    ) : 'Sin muestras en custodia'}
+                  </td>
                   <td className="p-2">{new Date(close.closed_at).toLocaleString('es-MX')}</td>
                 </tr>
               ))}
-              {!dailyCloses.length ? <tr><td colSpan={4} className="p-2">Aún no hay cierres diarios.</td></tr> : null}
+              {!dailyCloses.length ? <tr><td colSpan={5} className="p-2">Aún no hay cierres diarios.</td></tr> : null}
             </tbody>
           </table>
         </div>

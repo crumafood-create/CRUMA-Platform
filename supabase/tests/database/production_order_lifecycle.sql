@@ -2266,7 +2266,7 @@ $test$;
 -- The automatic reservation is exactly the recipe requirement; separate
 -- surplus disposition remains covered by the earlier explicit-surplus fixture.
 RESET ROLE;
-SELECT public.set_config(
+SELECT set_config(
   'request.jwt.claim.sub', 'e1100000-0000-4000-8000-000000000001', true
 );
 SET LOCAL ROLE authenticated;

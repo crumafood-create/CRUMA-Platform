@@ -78,6 +78,36 @@ VALUES
   (current_setting('test.trim_material_id')::uuid, 'cheese-trim-' || left(current_setting('test.admin_id'), 8), 'Recorte de queso de prueba', 'MP-QSO-RECORTE', (SELECT id FROM public.units_of_measure WHERE code = 'kg'), 0, 0, 0),
   (current_setting('test.grated_material_id')::uuid, 'cheese-grated-' || left(current_setting('test.admin_id'), 8), 'Queso rallado de prueba', 'MP-QSO-RALLADO', (SELECT id FROM public.units_of_measure WHERE code = 'kg'), 0, 0, 0),
   (current_setting('test.tiny_source_material_id')::uuid, 'cheese-tiny-source-' || left(current_setting('test.admin_id'), 8), 'Queso mínimo de prueba', 'CHEESE-TINY-TEST', (SELECT id FROM public.units_of_measure WHERE code = 'kg'), 0.0003, 20, 20);
+-- Direct preparation must resolve to real intermediate products in the prepared-ingredient family.
+INSERT INTO public.products (
+  id, category_id, family_id, unit_of_measure_id, slug, internal_code,
+  name, status, is_active, min_stock
+)
+SELECT gen_random_uuid(), family.category_id, family.id, material.unit_of_measure_id,
+  'cheese-test-prepared-' || left(current_setting('test.admin_id'), 8) || '-' || right(material.id::text, 8),
+  'CHEESE-TEST-PREP-' || left(current_setting('test.admin_id'), 8) || '-' || right(material.id::text, 8),
+  material.name, 'active', true, 0
+FROM public.raw_materials AS material
+JOIN public.product_families AS family
+  ON family.slug = 'ingredientes-preparados'
+WHERE material.id IN (
+  current_setting('test.party_material_id')::uuid,
+  current_setting('test.traditional_material_id')::uuid,
+  current_setting('test.trim_material_id')::uuid,
+  current_setting('test.grated_material_id')::uuid
+);
+UPDATE public.raw_materials AS material
+SET prepared_product_id = product.id
+FROM public.products AS product
+WHERE material.id IN (
+    current_setting('test.party_material_id')::uuid,
+    current_setting('test.traditional_material_id')::uuid,
+    current_setting('test.trim_material_id')::uuid,
+    current_setting('test.grated_material_id')::uuid
+  )
+  AND product.internal_code =
+    'CHEESE-TEST-PREP-' || left(current_setting('test.admin_id'), 8) || '-' || right(material.id::text, 8);
+
 INSERT INTO public.inventory_locations (id, slug, name, location_use, storage_condition)
 VALUES
   (current_setting('test.source_location_id')::uuid, 'cheese-source-' || left(current_setting('test.admin_id'), 8), 'Test raw-material refrigerator', 'raw_material', 'refrigerated'),

@@ -78,13 +78,36 @@ describe('tarjetas de decisiones de congelación', () => {
     const card = document.querySelector<HTMLElement>('[data-quality-lot="lot-under-threshold"]');
     expect(card).not.toBeNull();
     expect(card).toHaveTextContent('Congeladas acumuladas en el lote 5');
-    expect(card).toHaveTextContent('Plan estándar 2+3: faltan 2');
+    expect(card).toHaveTextContent('Plan de muestreo 2+3 pendiente: 3 de 5 piezas apartadas');
     expect(card).toHaveTextContent('Responsable de Calidad');
     expect(card).toHaveTextContent('Excepción anterior autorizada por Calidad');
     expect(card).toHaveTextContent('Evidencia de conservación: folio=QA-123');
     expect(card).toHaveTextContent('La ausencia de registros no confirma conservación');
     expect(card!.querySelector<HTMLInputElement>('input[name="inspected_quantity"]')?.value).toBe('3');
     expect(card!.querySelector<HTMLInputElement>('input[name="accepted_quantity"]')).not.toBeNull();
+  });
+
+  it('muestra cero piezas formalmente apartadas tras resolver decisiones excepcionales', () => {
+    render(<StorageConditionsClient
+      lots={[{ ...underThresholdLot, quality_sampling_pending_quantity: 0, quality_sampling_reserved_quantity: 0, sampling_plan_remaining_quantity: 5 }]}
+      pending={[]}
+      freezerLocations={[]}
+    />);
+
+    const card = document.querySelector<HTMLElement>('[data-quality-lot="lot-under-threshold"]');
+    expect(card).toHaveTextContent('Plan de muestreo 2+3 pendiente: 0 de 5 piezas apartadas');
+  });
+
+  it('presenta cada dato de conservación en un campo separado con fecha y hora estructuradas', () => {
+    render(<StorageConditionsClient lots={[underThresholdLot]} pending={[]} freezerLocations={[]} />);
+
+    const card = document.querySelector<HTMLElement>('[data-quality-lot="lot-under-threshold"]')!;
+    expect(card.querySelector('input[name="conservation_folio"]')).not.toBeNull();
+    expect(card.querySelector('input[name="conservation_date"]')?.getAttribute('type')).toBe('date');
+    expect(card.querySelector('input[name="conservation_time"]')?.getAttribute('type')).toBe('time');
+    expect(card.querySelector('input[name="conservation_reading"]')).not.toBeNull();
+    expect(card.querySelector('input[name="conservation_specification"]')).not.toBeNull();
+    expect(card.querySelector('textarea[name="conservation_evidence"]')).toBeNull();
   });
 
   it('mantiene aislados el identificador, cantidad y motivo de cada incidencia del mismo lote', () => {

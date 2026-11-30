@@ -242,11 +242,25 @@ function UnderThresholdQualityDecisionForm({ lot }: { lot: StorageLot }) {
       <input type="checkbox" name="conservation_verified" className="mt-1" disabled={pending} />
       Verifiqué la trazabilidad y que la lectura registrada esté dentro de la especificación aprobada.
     </label>
-    <label className="text-sm sm:col-span-2">Evidencia positiva de conservación
-      <textarea name="conservation_evidence" required maxLength={500} rows={2} className="mt-1 w-full rounded border bg-white p-2" disabled={pending}
-        placeholder="folio=<folio real>; fecha/hora=<fecha y hora>; lectura=<lectura real>; especificación=<rango aprobado>" />
-      <span className="mt-1 block text-xs text-gray-600">Registra folio y lectura positiva comparada con la especificación. La ausencia de registros no confirma conservación; sin evidencia positiva no aceptes piezas.</span>
-    </label>
+    <fieldset className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+      <legend className="mb-2 text-sm font-medium">Evidencia positiva de conservación</legend>
+      <label className="text-sm">Folio del registro
+        <input name="conservation_folio" type="text" required maxLength={80} className="mt-1 w-full rounded border bg-white p-2" disabled={pending} />
+      </label>
+      <label className="text-sm">Fecha local del registro
+        <input name="conservation_date" type="date" required className="mt-1 w-full rounded border bg-white p-2" disabled={pending} />
+      </label>
+      <label className="text-sm">Hora local del registro
+        <input name="conservation_time" type="time" required className="mt-1 w-full rounded border bg-white p-2" disabled={pending} />
+      </label>
+      <label className="text-sm">Lectura registrada (incluye unidad)
+        <input name="conservation_reading" type="text" required maxLength={120} className="mt-1 w-full rounded border bg-white p-2" disabled={pending} />
+      </label>
+      <label className="text-sm sm:col-span-2">Especificación aprobada (incluye unidad o rango)
+        <input name="conservation_specification" type="text" required maxLength={180} className="mt-1 w-full rounded border bg-white p-2" disabled={pending} />
+      </label>
+      <span className="text-xs text-gray-600 sm:col-span-2">Completa cada dato en su campo; el sistema conserva el orden requerido al guardar. Registra valores reales del control. La ausencia de registros no confirma conservación; sin evidencia positiva no aceptes piezas.</span>
+    </fieldset>
     <label className="flex items-start gap-2 text-sm sm:col-span-2">
       <input type="checkbox" name="witness_sample_exception" required className="mt-1" disabled={pending} />
       Registrar la excepción como “sin muestra testigo por excepción autorizada”. No reduce el plan estándar 2+3 ni borra el acumulado.
@@ -293,7 +307,7 @@ export default function StorageConditionsClient({
           <span>Muestras apartadas para Calidad <strong>{lot.quality_sampling_reserved_quantity}</strong></span>
           <span>Pendientes de disposición por rechazo <strong>{lot.quality_rejected_pending_quantity}</strong></span>
           <span>Congeladas acumuladas en el lote <strong>{lot.cumulative_frozen_quantity}</strong></span>
-          {lot.sampling_plan_remaining_quantity > 0 && lot.cumulative_frozen_quantity > 0 && <span>Plan estándar 2+3: faltan <strong>{lot.sampling_plan_remaining_quantity}</strong> piezas para completar el apartado</span>}
+          {lot.sampling_plan_remaining_quantity > 0 && lot.cumulative_frozen_quantity > 0 && <span>Plan de muestreo 2+3 pendiente: <strong>{Math.max(0, 5 - lot.sampling_plan_remaining_quantity)} de 5</strong> piezas apartadas</span>}
         </div>
         {lot.quality_sampling_pending_quantity > 0 && lot.quality_sampling_pending_quantity < 5 && <UnderThresholdQualityDecisionForm lot={lot} />}
         {lot.quality_decision_history.length > 0 && <details className="mt-3 rounded border p-3 text-sm">

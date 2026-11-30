@@ -236,10 +236,34 @@ export function buildUnderThresholdFrozenLotQualityDecisionRequest(
   }
   const processVerified = formData.get('process_verified') === 'on';
   const conservationVerified = formData.get('conservation_verified') === 'on';
-  const conservationEvidence = value(formData, 'conservation_evidence');
-  if (!conservationEvidence) {
-    throw new Error('Registra la evidencia de conservación revisada; la ausencia de registros no confirma conservación.');
+  const conservationFolio = value(formData, 'conservation_folio');
+  const conservationDate = value(formData, 'conservation_date');
+  const conservationTime = value(formData, 'conservation_time');
+  const conservationReading = value(formData, 'conservation_reading');
+  const conservationSpecification = value(formData, 'conservation_specification');
+  const missingConservationField = [
+    [conservationFolio, 'el folio de conservación'],
+    [conservationDate, 'la fecha de conservación'],
+    [conservationTime, 'la hora de conservación'],
+    [conservationReading, 'la lectura de conservación'],
+    [conservationSpecification, 'la especificación aprobada de conservación'],
+  ].find(([fieldValue]) => !fieldValue);
+  if (missingConservationField) {
+    throw new Error(`Completa ${missingConservationField[1]}. La ausencia de registros no confirma conservación.`);
   }
+  const parsedConservationDate = new Date(`${conservationDate}T00:00:00.000Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(conservationDate)
+    || Number.isNaN(parsedConservationDate.getTime())
+    || parsedConservationDate.toISOString().slice(0, 10) !== conservationDate) {
+    throw new Error('Selecciona una fecha válida para la evidencia de conservación.');
+  }
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(conservationTime)) {
+    throw new Error('Selecciona una hora válida para la evidencia de conservación.');
+  }
+  if ([conservationFolio, conservationReading, conservationSpecification].some((field) => /[;\r\n]/.test(field))) {
+    throw new Error('No uses punto y coma ni saltos de línea en los campos de evidencia de conservación.');
+  }
+  const conservationEvidence = `folio=${conservationFolio}; fecha/hora=${conservationDate} ${conservationTime}; lectura=${conservationReading}; especificacion=${conservationSpecification}`;
   const hasPositiveConservationRecord = /^folio=\S+;\s*fecha\/hora=[^;]+;\s*lectura=[^;]+;\s*especificaci[oó]n=[^;]+$/i.test(conservationEvidence);
   if (acceptedQuantity > 0 && (!processVerified || !conservationVerified || !hasPositiveConservationRecord)) {
     throw new Error('Para liberar piezas, verifica el proceso y la conservación.');
@@ -260,7 +284,7 @@ export function buildUnderThresholdFrozenLotQualityDecisionRequest(
     destructiveQuantity,
     processVerified,
     conservationVerified,
-    conservationEvidence: conservationEvidence.replace(/especificaci[oó]n=/i, 'especificacion='),
+    conservationEvidence,
     witnessSampleExceptionReason,
     reason,
     idempotencyKey,

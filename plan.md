@@ -1007,3 +1007,6 @@ La regresión también comprueba que, mientras está retenido, el lote conserva 
 
 
 - CI #4429 pasó el caso de grating y señaló que la salida directa, aunque se transfiere a product_lots, también incrementaba raw_materials.current_stock. Eso duplicaba el saldo entre catálogos. La RPC ya no registra el rallado directo como stock de materia prima; la entrada del producto intermedio sigue ocurriendo por la transferencia idempotente. La regresión comprueba que el saldo de materia prima permanezca en cero y que el lote y el movimiento del producto conserven cantidad y costo conciliados. CI #4430 debe verificar el SQL completo. No se aplicó migración remota.
+
+
+- CI #4430 pasó build, Storybook y las comprobaciones de saldo de materia prima tras retirar el incremento duplicado. La suite señaló que la aserción aún buscaba el costo de salida en el lote puente crudo; la transferencia directa pone ese saldo puente en cero y conserva los $4.7400 en el lote disponible de queso rallado intermedio. La prueba ahora valida ambos lados de esa transferencia. CI #4431 debe confirmar el recorrido completo. No se aplicó migración remota.

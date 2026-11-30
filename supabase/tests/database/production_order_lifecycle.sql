@@ -1968,7 +1968,7 @@ INSERT INTO public.product_lots (
 );
 SET LOCAL ROLE authenticated;
 SELECT public.create_production_order_draft(
-  'e1300000-0000-4000-8000-000000000007', 100,
+  'e1300000-0000-4000-8000-000000000007', 50,
   '50 minis: 5 g jamón + 5 g queso por pieza',
   'e1500000-0000-4000-8000-000000000029'
 );

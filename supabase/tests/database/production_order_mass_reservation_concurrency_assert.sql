@@ -29,7 +29,13 @@ BEGIN
       AND status = 'available'
   ) THEN
     RAISE EXCEPTION
-      'concurrent reservations changed the source lot by an incorrect amount';
+      'concurrent reservations changed the source lot by an incorrect amount: quantity %, remaining value %, status %',
+      (SELECT quantity FROM public.product_lots
+       WHERE id = 'e1880000-0000-4000-8000-000000000001'),
+      (SELECT remaining_value FROM public.product_lots
+       WHERE id = 'e1880000-0000-4000-8000-000000000001'),
+      (SELECT status FROM public.product_lots
+       WHERE id = 'e1880000-0000-4000-8000-000000000001');
   END IF;
 
   IF (
@@ -74,3 +80,4 @@ BEGIN
   END IF;
 END;
 $test$;
+

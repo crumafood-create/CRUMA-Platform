@@ -519,21 +519,31 @@ BEGIN
   END IF;
   IF (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0
      OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 'quarantine'
-     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0
-     OR NOT EXISTS (
+     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0 THEN
+    RAISE EXCEPTION 'Direct-preparation trim bridge should remain quarantined with zero quantity and value.';
+  END IF;
+  IF NOT EXISTS (
        SELECT 1 FROM public.prepared_ingredient_product_lot_migrations AS transfer
        JOIN public.product_lots AS lot ON lot.id = transfer.product_lot_id
        WHERE transfer.raw_material_lot_id = current_setting('test.trim_lot_id')::uuid
          AND transfer.transfer_type = 'direct_preparation'
          AND lot.quantity = 0 AND lot.status = 'depleted' AND lot.remaining_value = 0
-     )
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0
-     OR (SELECT current_stock * average_cost FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0
-     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation' AND reference_id = v_grate.id) <> 1
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0
-     OR (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0
-     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_grate.output_lot_id) <> v_grate.output_cost THEN
-    RAISE EXCEPTION 'Trim was not fully consumed or grating retry duplicated a movement.';
+     ) THEN
+    RAISE EXCEPTION 'Consumed trim product lot should be depleted with zero quantity and value.';
+  END IF;
+  IF (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0
+     OR (SELECT current_stock * average_cost FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0 THEN
+    RAISE EXCEPTION 'Trim bridge raw-material stock/value should remain zero.';
+  END IF;
+  IF (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation' AND reference_id = v_grate.id) <> 1 THEN
+    RAISE EXCEPTION 'Grating retry duplicated or omitted the inventory movement.';
+  END IF;
+  IF (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0
+     OR (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0 THEN
+    RAISE EXCEPTION 'Direct grated output should not leave a raw-material stock balance.';
+  END IF;
+  IF (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_grate.output_lot_id) <> v_grate.output_cost THEN
+    RAISE EXCEPTION 'Grated output bridge lost its reconciled value.';
   END IF;
   v_total_final_cost := v_cut.output_cost + v_grate.output_cost + v_cut.waste_cost + v_grate.waste_cost;
   IF v_total_final_cost <> v_cut.source_cost OR v_cut.source_cost <> 18.1400 THEN

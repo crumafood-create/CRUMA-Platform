@@ -1001,3 +1001,6 @@ La regresión también comprueba que, mientras está retenido, el lote conserva 
 
 
 - CI #4427 pasó build y Storybook y ejecutó correctamente el rallado, pero falló una expectativa histórica sobre el registro puente: en la ruta directa, raw_material_lot queda en cuarentena con cantidad y valor cero; el saldo consumible vive en product_lots. La regresión ahora exige ese puente intacto y comprueba que el lote intermedio físico quede agotado con valor cero. No cambia el flujo de producción ni se aplica una migración remota. CI #4428 debe verificar la suite completa.
+
+
+- CI #4428 pasó la compilación, las pruebas de aplicación, Storybook y la creación de la base. La prueba SQL llegó a la conciliación del rallado, pero el bloque de aserciones compuesto no reveló cuál saldo discrepaba. Se separó en comprobaciones identificables para el puente, lote intermedio, saldos agregados, movimiento y valor del producto, conservando el mismo comportamiento esperado. CI #4429 dará el resultado específico; no se aplicó migración remota.

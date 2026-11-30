@@ -236,6 +236,17 @@ INSERT INTO public.production_order_items (
   1, 0, 'pending'
 );
 
+-- Intermediate products need a recipe reference before release so the
+-- product-lot value initializer snapshots the output cost. This fixture's
+-- existing production order predates that catalog relation to preserve the
+-- legacy order-creation guard coverage above.
+INSERT INTO public.recipe_items (recipe_id, product_id, quantity)
+VALUES (
+  'f5000000-0000-4000-8000-000000000001',
+  'f4000000-0000-4000-8000-000000000002',
+  1
+);
+
 INSERT INTO public.production_order_consumptions (
   production_order_item_id,
   raw_material_lot_id,

@@ -173,22 +173,6 @@ VALUES (
   'Prepared cheese retention FEFO test', 1,
   (SELECT id FROM public.units_of_measure WHERE code = 'kg'), true
 );
-INSERT INTO public.production_orders (
-  id, production_number, recipe_id, production_status, planned_quantity, produced_quantity
-)
-VALUES (
-  current_setting('test.fefo_order_id')::uuid,
-  'CHEESE-RETENTION-' || left(current_setting('test.admin_id'), 8),
-  current_setting('test.fefo_recipe_id')::uuid, 'released', 1, 0
-);
-INSERT INTO public.production_order_items (
-  id, production_order_id, raw_material_id, planned_quantity, consumed_quantity, status
-)
-VALUES (
-  current_setting('test.fefo_item_id')::uuid,
-  current_setting('test.fefo_order_id')::uuid,
-  current_setting('test.grated_material_id')::uuid, 0.001, 0, 'pending'
-);
 UPDATE public.raw_materials
 SET required_storage_condition = 'refrigerated',
     default_storage_use = 'prepared_ingredient',
@@ -753,11 +737,11 @@ SELECT set_config('test.storage_correction_retry_id', public.retain_prepared_ing
   current_setting('test.grated_inspection_id')::uuid,
   'Different retry payload is ignored after the original correction is recorded'
 )::text, true);
+
 DO $test$
 DECLARE
   v_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
   v_release_rejected boolean := false;
-  v_fefo_rejected boolean := false;
 BEGIN
   IF current_setting('test.storage_correction_id') <> current_setting('test.storage_correction_retry_id')
      OR NOT EXISTS (
@@ -808,6 +792,35 @@ BEGIN
     RAISE EXCEPTION 'The old Quality decision must not release a corrected lot again.';
   END IF;
 
+
+END;
+$test$;
+-- The synthetic open order is needed only for the held-lot FEFO rejection below.
+-- Create it after the historical Quality release and storage correction complete.
+RESET ROLE;
+INSERT INTO public.production_orders (
+  id, production_number, recipe_id, production_status, planned_quantity, produced_quantity
+)
+VALUES (
+  current_setting('test.fefo_order_id')::uuid,
+  'CHEESE-RETENTION-' || left(current_setting('test.admin_id'), 8),
+  current_setting('test.fefo_recipe_id')::uuid, 'released', 1, 0
+);
+INSERT INTO public.production_order_items (
+  id, production_order_id, raw_material_id, planned_quantity, consumed_quantity, status
+)
+VALUES (
+  current_setting('test.fefo_item_id')::uuid,
+  current_setting('test.fefo_order_id')::uuid,
+  current_setting('test.grated_material_id')::uuid, 0.001, 0, 'pending'
+);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', current_setting('test.admin_id'), true);
+DO $test$
+DECLARE
+  v_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
+  v_fefo_rejected boolean := false;
+BEGIN
   BEGIN
     PERFORM public.consume_production_material_fefo(
       current_setting('test.fefo_item_id')::uuid,

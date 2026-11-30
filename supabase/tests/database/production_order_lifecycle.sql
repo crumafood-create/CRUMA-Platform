@@ -2198,7 +2198,7 @@ SELECT public.complete_production_order_with_mass_lot_yield(
   50, 0, NULL,
   '[{"product_lot_id":"e1620000-0000-4000-8000-000000000001","surplus_quantity":0},
     {"product_lot_id":"e1620000-0000-4000-8000-000000000002","surplus_quantity":0},
-    {"product_lot_id":"e1610000-0000-4000-8000-000000000002","surplus_quantity":0}]'::jsonb,
+    {"product_lot_id":"e1610000-0000-4000-8000-000000000001","surplus_quantity":0}]'::jsonb,
   'e1500000-0000-4000-8000-000000000033'
 );
 SELECT public.complete_production_order_with_mass_lot_yield(
@@ -2207,7 +2207,7 @@ SELECT public.complete_production_order_with_mass_lot_yield(
   50, 0, NULL,
   '[{"product_lot_id":"e1620000-0000-4000-8000-000000000001","surplus_quantity":0},
     {"product_lot_id":"e1620000-0000-4000-8000-000000000002","surplus_quantity":0},
-    {"product_lot_id":"e1610000-0000-4000-8000-000000000002","surplus_quantity":0}]'::jsonb,
+    {"product_lot_id":"e1610000-0000-4000-8000-000000000001","surplus_quantity":0}]'::jsonb,
   'e1500000-0000-4000-8000-000000000033'
 );
 DO $test$
@@ -2236,12 +2236,12 @@ BEGIN
     JOIN public.production_order_items AS item
       ON item.id = reservation.production_order_item_id
     WHERE reservation.production_order_id = mini_order_id
-      AND reservation.product_lot_id = 'e1610000-0000-4000-8000-000000000002'
-      AND item.product_id = 'e1200000-0000-4000-8000-000000000004'
-      AND reservation.consumed_quantity = 0.05
+      AND reservation.product_lot_id = 'e1610000-0000-4000-8000-000000000001'
+      AND item.product_id = 'e1200000-0000-4000-8000-000000000002'
+      AND reservation.consumed_quantity = 0.5
       AND reservation.reserved_value = 0
       AND item.status = 'completed'
-      AND item.consumed_quantity = 0.05
+      AND item.consumed_quantity = 0.5
   ) THEN
     RAISE EXCEPTION 'Automatic 500 g allocation did not reserve costed fill and mass lots.';
   END IF;
@@ -2790,3 +2790,4 @@ END;
 $test$;
 
 ROLLBACK;
+

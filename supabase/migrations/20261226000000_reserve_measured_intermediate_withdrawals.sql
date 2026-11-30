@@ -176,11 +176,11 @@ BEGIN
 
   SELECT
     jsonb_agg(jsonb_build_object(
-      'productId', input.product_id,
+      'productId', input."productId",
       'quantity', input.quantity
-    ) ORDER BY input.product_id),
+    ) ORDER BY input."productId"),
     count(*)::integer,
-    count(DISTINCT input.product_id)::integer
+    count(DISTINCT input."productId")::integer
   INTO requested_withdrawals, requested_count, distinct_count
   FROM jsonb_to_recordset(p_product_withdrawals)
     AS input("productId" uuid, quantity numeric);
@@ -533,7 +533,7 @@ DECLARE
   input_count integer;
   distinct_count integer;
   reservation_count integer;
-  product_id uuid;
+  output_product_id uuid;
   output_id uuid;
   family_slug text;
   unit_code text;
@@ -619,19 +619,19 @@ BEGIN
   IF order_row.production_status IS DISTINCT FROM 'in_progress' THEN
     RAISE EXCEPTION 'Production order must be in progress.' USING ERRCODE = '23514';
   END IF;
-  SELECT recipe.product_id INTO product_id
+  SELECT recipe.product_id INTO output_product_id
   FROM public.recipes AS recipe WHERE recipe.id = order_row.recipe_id;
   SELECT family.slug, unit.code INTO family_slug, unit_code
   FROM public.products AS product
   LEFT JOIN public.product_families AS family ON family.id = product.family_id
   JOIN public.units_of_measure AS unit ON unit.id = product.unit_of_measure_id
-  WHERE product.id = product_id;
-  IF product_id IS NULL OR unit_code IS DISTINCT FROM 'kg'
+  WHERE product.id = output_product_id;
+  IF output_product_id IS NULL OR unit_code IS DISTINCT FROM 'kg'
     OR NOT (
       family_slug = 'ingredientes-preparados'
       OR EXISTS (
         SELECT 1 FROM public.recipe_items AS ingredient
-        WHERE ingredient.product_id = product_id
+        WHERE ingredient.product_id = output_product_id
       )
     ) THEN
     RAISE EXCEPTION 'La orden no produce un producto intermedio medido en kg.'
@@ -684,7 +684,7 @@ BEGIN
   INSERT INTO public.production_outputs (
     production_order_id, product_id, quantity_produced,
     mass_quantity_produced, quality_status
-  ) VALUES (order_row.id, product_id, 1, p_actual_mass_quantity, 'pending')
+  ) VALUES (order_row.id, output_product_id, 1, p_actual_mass_quantity, 'pending')
   RETURNING id INTO output_id;
   UPDATE public.production_order_product_lot_reservations
   SET surplus_destination_output_id = output_id

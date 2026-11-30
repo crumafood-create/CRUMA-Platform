@@ -12,7 +12,7 @@ DECLARE
   search_path_setting text;
   hardened_functions constant text[] := ARRAY[
     'public.create_production_order_items(uuid)',
-    'public.create_production_order_draft(uuid,integer,text,uuid)',
+    'public.create_production_order_draft(uuid,numeric,text,uuid)',
     'public.start_production_order_with_mass_lot_reservations(uuid,jsonb,uuid)',
     'public.start_production_order_with_measured_product_withdrawals(uuid,jsonb,uuid)',
     'public.confirm_production_order_product_lot_withdrawals(uuid,uuid[],uuid)',
@@ -109,7 +109,7 @@ DECLARE
   authenticated_should_execute boolean;
   all_functions constant text[] := ARRAY[
     'public.create_production_order_items(uuid)',
-    'public.create_production_order_draft(uuid,integer,text,uuid)',
+    'public.create_production_order_draft(uuid,numeric,text,uuid)',
     'public.start_production_order_with_mass_lot_reservations(uuid,jsonb,uuid)',
     'public.start_production_order_with_measured_product_withdrawals(uuid,jsonb,uuid)',
     'public.confirm_production_order_product_lot_withdrawals(uuid,uuid[],uuid)',
@@ -180,7 +180,7 @@ DECLARE
     'public.link_reused_mass_surplus_to_product_lot()'
   ];
    authenticated_functions constant text[] := ARRAY[
-    'public.create_production_order_draft(uuid,integer,text,uuid)',
+    'public.create_production_order_draft(uuid,numeric,text,uuid)',
     'public.start_production_order_with_mass_lot_reservations(uuid,jsonb,uuid)',
     'public.start_production_order_with_measured_product_withdrawals(uuid,jsonb,uuid)',
     'public.confirm_production_order_product_lot_withdrawals(uuid,uuid[],uuid)',
@@ -325,7 +325,7 @@ DO $test$
 DECLARE
   signature text;
   secured_functions constant text[] := ARRAY[
-    'public.create_production_order_draft(uuid,integer,text,uuid)',
+    'public.create_production_order_draft(uuid,numeric,text,uuid)',
     'public.transition_production_order_lifecycle(uuid,text,text,uuid)',
     'public.settle_production_cost(uuid,numeric,numeric,uuid)',
     'public.add_sales_order_item(uuid,uuid,numeric,numeric)',

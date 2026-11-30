@@ -14,6 +14,9 @@ DECLARE
     'public.create_production_order_items(uuid)',
     'public.create_production_order_draft(uuid,integer,text,uuid)',
     'public.start_production_order_with_mass_lot_reservations(uuid,jsonb,uuid)',
+    'public.start_production_order_with_measured_product_withdrawals(uuid,jsonb,uuid)',
+    'public.confirm_production_order_product_lot_withdrawals(uuid,uuid[],uuid)',
+    'public.complete_production_order_with_measured_intermediate_output(uuid,numeric,jsonb,uuid)',
     'public.transition_production_order_lifecycle(uuid,text,text,uuid)',
     'public.settle_production_cost(uuid,numeric,numeric,uuid)',
     'public.decrease_product_lot_quantity(uuid,numeric)',
@@ -25,7 +28,6 @@ DECLARE
     'public.resolve_product_lot_freezing(uuid,integer,text,boolean,text,uuid)',
     'public.get_product_lot_storage_pick_suggestion(uuid,text)',
     'public.get_product_lot_storage_balances(uuid)',
-    'public.decide_under_threshold_frozen_lot_quality(uuid,integer,integer,integer,integer,boolean,boolean,text,text,text,uuid)',
     'public.get_pending_product_lot_freezing_operations()',
     'public.transition_sales_order(uuid,text,text)',
     'public.confirm_picking_item(uuid,text)',
@@ -66,7 +68,9 @@ DECLARE
     'public.apply_mass_output_quantity_to_product_lot()',
     'public.apply_mass_output_quantity_to_inventory_movement()',
     'public.link_reused_mass_surplus_to_product_lot()',
-    'public.record_ham_grating(uuid,uuid,numeric,numeric,numeric,uuid,text)'
+    'public.record_cheese_cut(uuid,text,uuid,uuid,numeric,integer,numeric,numeric,numeric,date,uuid,text)',
+    'public.record_cheese_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)',
+    'public.record_ham_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)'
   ];
 BEGIN
   FOREACH signature IN ARRAY hardened_functions LOOP
@@ -107,6 +111,9 @@ DECLARE
     'public.create_production_order_items(uuid)',
     'public.create_production_order_draft(uuid,integer,text,uuid)',
     'public.start_production_order_with_mass_lot_reservations(uuid,jsonb,uuid)',
+    'public.start_production_order_with_measured_product_withdrawals(uuid,jsonb,uuid)',
+    'public.confirm_production_order_product_lot_withdrawals(uuid,uuid[],uuid)',
+    'public.complete_production_order_with_measured_intermediate_output(uuid,numeric,jsonb,uuid)',
     'public.transition_production_order_lifecycle(uuid,text,text,uuid)',
     'public.settle_production_cost(uuid,numeric,numeric,uuid)',
     'public.decrease_product_lot_quantity(uuid,numeric)',
@@ -121,7 +128,6 @@ DECLARE
     'public.resolve_product_lot_freezing(uuid,integer,text,boolean,text,uuid)',
     'public.get_product_lot_storage_pick_suggestion(uuid,text)',
     'public.get_product_lot_storage_balances(uuid)',
-    'public.decide_under_threshold_frozen_lot_quality(uuid,integer,integer,integer,integer,boolean,boolean,text,text,text,uuid)',
     'public.get_pending_product_lot_freezing_operations()',
     'public.transition_sales_order(uuid,text,text)',
     'public.confirm_picking_item(uuid,text)',
@@ -149,9 +155,14 @@ DECLARE
     'public.record_raw_material_quality_inspection(uuid,numeric,text,jsonb,jsonb)',
     'public.decide_raw_material_quality_release(uuid,text,text)',
     'public.record_prepared_ingredient_quality_inspection(uuid,numeric,text,jsonb,jsonb)',
+    'public.record_cheese_cut(uuid,text,uuid,uuid,numeric,integer,numeric,numeric,numeric,uuid,text)',
+    'public.record_cheese_cut(uuid,text,uuid,uuid,numeric,integer,numeric,numeric,numeric,date,uuid,text)',
+    'public.record_cheese_grating(uuid,uuid,numeric,numeric,numeric,uuid,text)',
+    'public.record_cheese_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)',
+    'public.record_ham_grating(uuid,uuid,numeric,numeric,numeric,uuid,text)',
+    'public.record_ham_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)',
     'public.release_prepared_ingredient_quality_lot(uuid,text,uuid,date,text)',
     'public.retain_prepared_ingredient_for_storage_correction(uuid,text)',
-    'public.decide_under_threshold_frozen_lot_quality(uuid,integer,integer,integer,integer,boolean,boolean,text,text,text,uuid)',
     'public.require_new_quality_release_after_storage_correction()',
     'public.recalculate_cart_totals()',
     'public.set_updated_at()',
@@ -171,6 +182,9 @@ DECLARE
    authenticated_functions constant text[] := ARRAY[
     'public.create_production_order_draft(uuid,integer,text,uuid)',
     'public.start_production_order_with_mass_lot_reservations(uuid,jsonb,uuid)',
+    'public.start_production_order_with_measured_product_withdrawals(uuid,jsonb,uuid)',
+    'public.confirm_production_order_product_lot_withdrawals(uuid,uuid[],uuid)',
+    'public.complete_production_order_with_measured_intermediate_output(uuid,numeric,jsonb,uuid)',
     'public.transition_production_order_lifecycle(uuid,text,text,uuid)',
     'public.settle_production_cost(uuid,numeric,numeric,uuid)',
     'public.decrease_product_lot_quantity(uuid,numeric)',
@@ -181,7 +195,6 @@ DECLARE
     'public.resolve_product_lot_freezing(uuid,integer,text,boolean,text,uuid)',
     'public.get_product_lot_storage_pick_suggestion(uuid,text)',
     'public.get_product_lot_storage_balances(uuid)',
-    'public.decide_under_threshold_frozen_lot_quality(uuid,integer,integer,integer,integer,boolean,boolean,text,text,text,uuid)',
     'public.get_pending_product_lot_freezing_operations()',
     'public.transition_sales_order(uuid,text,text)',
     'public.confirm_picking_item(uuid,text)',
@@ -208,7 +221,9 @@ DECLARE
     'public.dispose_production_mass_surplus_as_waste(uuid,text)',
     'public.start_production_order_with_mass_surplus_reuse(uuid,uuid[],uuid)',
     'public.complete_production_order_with_mass_output(uuid,numeric,uuid)',
-    'public.record_ham_grating(uuid,uuid,numeric,numeric,numeric,uuid,text)'
+    'public.record_cheese_cut(uuid,text,uuid,uuid,numeric,integer,numeric,numeric,numeric,date,uuid,text)',
+    'public.record_cheese_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)',
+    'public.record_ham_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)'
   ];
 BEGIN
   FOREACH signature IN ARRAY all_functions LOOP

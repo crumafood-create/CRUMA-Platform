@@ -5,12 +5,18 @@ import { notFound } from 'next/navigation';
 import { createTypedClient } from '@/infrastructure/integrations/supabase/server';
 
 import { ProductionCostForm } from '@/modules/manufacturing/components/forms/production-cost-form';
-import { getPendingIngredientStockStatus } from '@/modules/production/application/production-order-contract';
+import {
+  allocateIntermediateLotsFefo,
+  getIntermediateProductStockStatus,
+  getPendingIngredientStockStatus,
+} from '@/modules/production/application/production-order-contract';
+import { isIntermediateProductionOutput } from '@/modules/production/application/intermediate-production-output';
 
 import {
   releaseProductionOrder,
   startProductionOrder,
   completeProductionOrder,
+  confirmProductionOrderProductLotWithdrawalsAction,
   cancelProductionOrder,
   disposeMassSurplusAsWaste,
 } from '../actions';
@@ -39,6 +45,8 @@ type MassProduct = {
   id: string;
   name: string;
   internal_code: string | null;
+  unitLabel: string;
+  familySlug: string | null;
 };
 
 type MassProductLot = {
@@ -48,11 +56,13 @@ type MassProductLot = {
   quantity: number;
   expiration_date: string | null;
   location_name: string | null;
+  remaining_value: number | null;
 };
 
 type ReservedMassLot = {
   productLotId: string;
   lotNumber: string;
+  productId: string;
   quantity: number;
 };
 
@@ -119,18 +129,55 @@ export default async function ProductionOrderPage({
     .eq('id', order.recipe_id)
     .single();
 
-  const { count: outputIntermediateUseCount } = await supabase
-    .from('recipe_items')
-    .select('id', { count: 'exact', head: true })
-    .eq('product_id', recipe?.product_id ?? '');
-  const isMassOutput = (outputIntermediateUseCount ?? 0) > 0;
+  const [
+    { count: outputIntermediateUseCount, error: outputIntermediateUseError },
+    { data: outputProduct, error: outputProductError },
+  ] = await Promise.all([
+    supabase
+      .from('recipe_items')
+      .select('id', { count: 'exact', head: true })
+      .eq('product_id', recipe?.product_id ?? ''),
+    recipe?.product_id
+      ? supabase
+          .from('products')
+          .select('family_id, unit_of_measure_id')
+          .eq('id', recipe.product_id)
+          .single()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (outputIntermediateUseError || outputProductError) {
+    throw new Error('No fue posible clasificar el producto de salida de la orden.');
+  }
+  const [
+    { data: outputFamily, error: outputFamilyError },
+    { data: outputUnit, error: outputUnitError },
+  ] = await Promise.all([
+    outputProduct?.family_id
+      ? supabase.from('product_families').select('slug').eq('id', outputProduct.family_id).eq('is_active', true).is('deleted_at', null).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    outputProduct?.unit_of_measure_id
+      ? supabase.from('units_of_measure').select('code').eq('id', outputProduct.unit_of_measure_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (outputFamilyError || outputUnitError) {
+    throw new Error('No fue posible consultar la familia o unidad del producto de salida.');
+  }
+  const isMassOutput = isIntermediateProductionOutput({
+    usedByAnotherRecipe: (outputIntermediateUseCount ?? 0) > 0,
+    productFamilySlug: outputFamily?.slug ?? null,
+    unitCode: outputUnit?.code ?? null,
+  });
 
   const { data: massOutput } = await supabase
     .from('production_outputs')
-    .select('mass_quantity_produced')
+    .select('mass_quantity_produced, quality_status, unit_cost, total_cost')
     .eq('production_order_id', order.id)
     .not('mass_quantity_produced', 'is', null)
     .maybeSingle();
+
+  const canShowCostSettlementForm =
+    order.production_status === 'completed' &&
+    massOutput?.quality_status !== 'released';
 
   const { data: ingredientRows, error: ingredientsError } = await supabase
     .from('production_order_items')
@@ -165,30 +212,32 @@ export default async function ProductionOrderPage({
   let sourceMassSurpluses: Array<{
     reservationId: string;
     lotNumber: string;
+    productId: string;
     quantity: number;
     disposition: string | null;
   }> = [];
 
   const { data: orderMassReservations, error: orderMassReservationsError } = await supabase
     .from('production_order_product_lot_reservations')
-    .select('id, product_lot_id, reserved_quantity, surplus_quantity, surplus_disposition')
+    .select('id, product_lot_id, reserved_quantity, surplus_quantity, surplus_disposition, withdrawal_status')
     .eq('production_order_id', order.id)
     .order('product_lot_id');
   if (orderMassReservationsError) {
-    throw new Error('No fue posible consultar los lotes de masa de la orden.');
+    throw new Error('No fue posible consultar los lotes de producto intermedio de la orden.');
   }
   const orderLotIds = (orderMassReservations ?? []).map((row) => row.product_lot_id);
   const { data: orderLotRows, error: orderLotRowsError } = orderLotIds.length
-    ? await supabase.from('product_lots').select('id, lot_number').in('id', orderLotIds)
+    ? await supabase.from('product_lots').select('id, lot_number, product_id').in('id', orderLotIds)
     : { data: [], error: null };
-  if (orderLotRowsError) throw new Error('No fue posible consultar los lotes de masa.');
-  const orderLotNames = new Map((orderLotRows ?? []).map((lot) => [lot.id, lot.lot_number]));
+  if (orderLotRowsError) throw new Error('No fue posible consultar los lotes de producto intermedio.');
+  const orderLotById = new Map((orderLotRows ?? []).map((lot) => [lot.id, lot]));
   sourceMassSurpluses = (orderMassReservations ?? []).flatMap((row) => {
-    const lotNumber = orderLotNames.get(row.product_lot_id);
-    return row.surplus_quantity && Number(row.surplus_quantity) > 0 && lotNumber
+    const lot = orderLotById.get(row.product_lot_id);
+    return row.surplus_quantity && Number(row.surplus_quantity) > 0 && lot?.lot_number && lot.product_id
       ? [{
           reservationId: row.id,
-          lotNumber,
+          lotNumber: lot.lot_number,
+          productId: lot.product_id,
           quantity: Number(row.surplus_quantity),
           disposition: row.surplus_disposition,
         }]
@@ -230,21 +279,63 @@ export default async function ProductionOrderPage({
       await Promise.all([
         supabase
           .from('products')
-          .select('id, name, internal_code')
+          .select('id, name, internal_code, unit_of_measure_id, family_id')
           .in('id', massProductIds),
         supabase
-          .from('inventory_product_lots_fefo')
-          .select('id, product_id, lot_number, quantity, expiration_date, location_name')
+          .from('inventory_product_lots_available_fefo')
+          .select('*')
           .in('product_id', massProductIds)
-          .order('expiration_date', { ascending: true }),
+          .order('expiration_date', { ascending: true })
+          .order('quantity', { ascending: true })
+          .order('lot_number', { ascending: true }),
       ]);
 
     if (productsError || lotsError) {
-      throw new Error('No fue posible cargar las variedades y lotes disponibles de masa.');
+      throw new Error('No fue posible cargar los productos intermedios y sus lotes disponibles.');
     }
 
-    massProducts = products ?? [];
-    massLots = (lots ?? []).flatMap((lot) =>
+    const unitIds = [...new Set((products ?? []).flatMap((product) =>
+      product.unit_of_measure_id ? [product.unit_of_measure_id] : [],
+    ))];
+    const familyIds = [...new Set((products ?? []).flatMap((product) =>
+      product.family_id ? [product.family_id] : [],
+    ))];
+    const [
+      { data: units, error: unitsError },
+      { data: families, error: familiesError },
+    ] = await Promise.all([
+      unitIds.length
+        ? supabase.from('units_of_measure').select('id, code, name').in('id', unitIds)
+        : Promise.resolve({ data: [], error: null }),
+      familyIds.length
+        ? supabase.from('product_families').select('id, slug').in('id', familyIds)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (unitsError || familiesError) throw new Error('No fue posible consultar unidades y familias de los productos intermedios.');
+    const unitLabels = new Map((units ?? []).map((unit) => [
+      unit.id,
+      unit.code === 'kg' ? 'kg' :
+        ['pza', 'pieza'].includes(unit.code.toLowerCase()) ? 'piezas' :
+          `${unit.code} - ${unit.name}`,
+    ]));
+    const familySlugs = new Map((families ?? []).map((family) => [family.id, family.slug]));
+    massProducts = (products ?? []).map((product) => ({
+      ...product,
+      unitLabel: product.unit_of_measure_id
+        ? unitLabels.get(product.unit_of_measure_id) ?? 'Unidad base no disponible'
+        : 'Unidad base no disponible',
+      familySlug: product.family_id ? familySlugs.get(product.family_id) ?? null : null,
+    }));
+    const lotRows = (lots ?? []) as unknown as Array<{
+      id: string | null;
+      product_id: string | null;
+      lot_number: string | null;
+      quantity: number | null;
+      expiration_date: string | null;
+      location_name: string | null;
+      remaining_value: number | null;
+    }>;
+    massLots = lotRows.flatMap((lot) =>
       lot.id && lot.product_id && lot.lot_number
         ? [{
             id: lot.id,
@@ -253,21 +344,47 @@ export default async function ProductionOrderPage({
             quantity: Number(lot.quantity ?? 0),
             expiration_date: lot.expiration_date,
             location_name: lot.location_name,
+            remaining_value: lot.remaining_value,
           }]
         : [],
     );
 
     if (order.production_status === 'in_progress') {
       reservedMassLots = (orderMassReservations ?? []).flatMap((reservation) => {
-        const lotNumber = orderLotNames.get(reservation.product_lot_id);
-        return lotNumber ? [{
+        const lot = orderLotById.get(reservation.product_lot_id);
+        return lot?.lot_number && lot.product_id ? [{
           productLotId: reservation.product_lot_id,
-          lotNumber,
+          lotNumber: lot.lot_number,
+          productId: lot.product_id,
           quantity: Number(reservation.reserved_quantity),
         }] : [];
       });
     }
   }
+
+  const intermediateLotAllocations = allocateIntermediateLotsFefo(
+    ingredients.flatMap((item) => item.product_id
+      ? [{
+          productId: item.product_id,
+          quantity: Math.max(Number(item.planned_quantity) - Number(item.consumed_quantity ?? 0), 0),
+        }]
+      : []),
+    massLots,
+  );
+  const pendingPhysicalWithdrawals = order.production_status === 'in_progress'
+    ? (orderMassReservations ?? [])
+      .filter((reservation) => reservation.withdrawal_status === 'reserved')
+      .flatMap((reservation) => {
+        const lot = orderLotById.get(reservation.product_lot_id);
+        return lot?.lot_number && lot.product_id ? [{
+          reservationId: reservation.id,
+          productLotId: reservation.product_lot_id,
+          lotNumber: lot.lot_number,
+          productId: lot.product_id,
+          quantity: Number(reservation.reserved_quantity),
+        }] : [];
+      })
+    : [];
 
   let stockRows: InventoryStockRow[] = [];
   if (ingredientIds.length > 0) {
@@ -302,10 +419,11 @@ export default async function ProductionOrderPage({
   const canProduce =
     ingredients.every((item) => {
       if (item.product_id) {
-        const available = massLots
-          .filter((lot) => lot.product_id === item.product_id)
-          .reduce((total, lot) => total + lot.quantity, 0);
-        return available >= Number(item.planned_quantity);
+        return getIntermediateProductStockStatus(
+          Number(item.planned_quantity),
+          Number(item.consumed_quantity ?? 0),
+          massLots.filter((lot) => lot.product_id === item.product_id),
+        ).sufficient;
       }
       if (!item.raw_material_id) return false;
 
@@ -349,7 +467,7 @@ export default async function ProductionOrderPage({
 
         <div>
           <div className="text-sm text-gray-500">
-            Rendimiento planeado
+            Rendimiento planeado{isMassOutput ? ' · kg' : ''}
           </div>
           <div className="font-semibold">
             {order.planned_quantity}
@@ -421,16 +539,19 @@ export default async function ProductionOrderPage({
               const required = Number(item.planned_quantity);
               const consumed = Number(item.consumed_quantity ?? 0);
 
-              const available =
-                item.raw_material_id
-                  ? stockMap[item.raw_material_id] ?? 0
-                  : massLots
-                      .filter((lot) => lot.product_id === item.product_id)
-                      .reduce((total, lot) => total + lot.quantity, 0);
-
-              const stockStatus = getPendingIngredientStockStatus(
+              const intermediateStock = item.product_id
+                ? getIntermediateProductStockStatus(
+                    required,
+                    consumed,
+                    massLots.filter((lot) => lot.product_id === item.product_id),
+                  )
+                : null;
+              const available = item.raw_material_id
+                ? stockMap[item.raw_material_id] ?? 0
+                : intermediateStock?.valuedQuantity ?? 0;
+              const stockStatus = intermediateStock ?? getPendingIngredientStockStatus(
                 required,
-                item.raw_material_id ? consumed : 0,
+                consumed,
                 available,
               );
               const enough = stockStatus.sufficient;
@@ -466,23 +587,30 @@ export default async function ProductionOrderPage({
 
                   <div className="mt-3 grid gap-2 text-sm text-gray-600 md:grid-cols-3">
                     <div>
-                      Plan capturado: {item.planned_quantity} {item.product_id ? 'kg' : ''}
+                      Plan capturado: {item.planned_quantity} {massProduct?.unitLabel ?? ''}
                     </div>
 
                     <div>
-                      Requerido: {required} {item.product_id ? 'kg' : ''}
+                      Requerido: {required} {massProduct?.unitLabel ?? ''}
                     </div>
 
-                    {item.raw_material_id ? <div>
+                    {item.raw_material_id || item.product_id ? <div>
                       Consumido: {consumed} · Pendiente: {stockStatus.pendingQuantity}
                     </div> : null}
 
                     <div>
-                      Disponible: {available} {item.product_id ? 'kg' : ''}
+                      Disponible: {available} {massProduct?.unitLabel ?? ''}
                     </div>
 
+                    {intermediateStock ? <div>
+                      Existencia física: {intermediateStock.physicalQuantity} {massProduct?.unitLabel ?? ''}
+                      {intermediateStock.unvaluedQuantity > 0
+                        ? ` · ${intermediateStock.unvaluedQuantity} ${massProduct?.unitLabel ?? ''} con costo de origen pendiente, no consumibles`
+                        : ''}
+                    </div> : null}
+
                     {!enough ? <div className="font-medium text-red-700">
-                      Faltante para completar: {stockStatus.shortageQuantity} {item.product_id ? 'kg' : ''}
+                      Faltante para completar: {stockStatus.shortageQuantity} {massProduct?.unitLabel ?? ''}
                     </div> : null}
                   </div>
                 </div>
@@ -524,36 +652,69 @@ export default async function ProductionOrderPage({
           >
             {massProductIds.length > 0 && (
               <fieldset className="grid gap-3">
-                <legend className="font-semibold">Pesar masa retirada por lote (kg)</legend>
+                <legend className="font-semibold">Pesaje y reserva FEFO de producto intermedio</legend>
+                <p className="text-sm text-gray-600">
+                  Captura la cantidad neta retirada, sin recipiente. El sistema reserva esa cantidad por FEFO: primero la caducidad más próxima y, si coincide, el lote con menor saldo. La asignación es una estimación; al reservar, el servidor recalcula y valida el saldo disponible.
+                </p>
                 {massLots.length === 0 ? (
                   <p className="text-sm text-amber-700">
-                    No hay lotes liberados y disponibles de esta variedad de masa.
+                    No hay lotes liberados y disponibles de los productos intermedios requeridos.
                   </p>
-                ) : massLots.map((lot) => {
-                  const product = massProducts.find((row) => row.id === lot.product_id);
+                ) : massProductIds.map((productId) => {
+                  const product = massProducts.find((row) => row.id === productId);
+                  const item = ingredients.find((row) => row.product_id === productId);
+                  const unitLabel = product?.unitLabel ?? 'unidad base no disponible';
+                  const pendingQuantity = Math.max(
+                    Number(item?.planned_quantity ?? 0) - Number(item?.consumed_quantity ?? 0),
+                    0,
+                  );
+                  const allocations = intermediateLotAllocations.filter((row) => row.productId === productId);
+                  const allocatedQuantity = allocations.reduce((sum, row) => sum + row.quantity, 0);
+                  const unvaluedLots = massLots.filter((lot) =>
+                    lot.product_id === productId && lot.remaining_value === null,
+                  );
                   return (
-                    <label key={lot.id} className="grid gap-1 text-sm">
-                      <span>
-                        {product?.name ?? 'Masa'} · lote {lot.lot_number} · disponible {lot.quantity} kg
-                        {lot.location_name ? ` · ${lot.location_name}` : ''}
-                      </span>
-                      <input
-                        name={`mass_lot_${lot.id}`}
-                        type="number"
-                        min="0"
-                        max={lot.quantity}
-                        step="0.0001"
-                        inputMode="decimal"
-                        className="rounded border px-3 py-2"
-                      />
-                    </label>
+                    <div key={productId} className="space-y-1 rounded border p-3 text-sm">
+                      <p className="font-semibold">{product?.name ?? 'Producto intermedio'} · requerido {pendingQuantity} {unitLabel}</p>
+                      <label className="block">
+                        Cantidad neta retirada ({unitLabel})
+                        <input
+                          name={`product_withdrawal_${productId}`}
+                          type="number"
+                          min={pendingQuantity}
+                          step="0.0001"
+                          inputMode="decimal"
+                          defaultValue={pendingQuantity}
+                          required
+                          className="mt-1 block w-full rounded border px-3 py-2"
+                        />
+                      </label>
+                      <p className="text-gray-600">Si la cantidad retirada supera lo incorporado, registra el sobrante pesado al cerrar y elige su destino. No regresa automáticamente al lote.</p>
+                      {allocations.length ? allocations.map((allocation) => {
+                        const lot = massLots.find((candidate) => candidate.id === allocation.productLotId);
+                        return (
+                          <p key={allocation.productLotId}>
+                            Lote {allocation.lotNumber}: asignará {allocation.quantity} {unitLabel} de {lot?.quantity ?? allocation.quantity} disponibles
+                            {lot?.location_name ? ` · ${lot.location_name}` : ''}
+                          </p>
+                        );
+                      }) : <p className="text-amber-700">No hay saldo costeado elegible para asignar.</p>}
+                      {allocatedQuantity < pendingQuantity ? (
+                        <p className="font-medium text-red-700">Faltan {Number((pendingQuantity - allocatedQuantity).toFixed(4))} {unitLabel} de saldo costeado.</p>
+                      ) : null}
+                      {unvaluedLots.map((lot) => (
+                        <p key={lot.id} className="text-amber-700">
+                          Lote {lot.lot_number}: {lot.quantity} {unitLabel} físicos, bloqueados hasta recuperar el costo de origen.
+                        </p>
+                      ))}
+                    </div>
                   );
                 })}
               </fieldset>
             )}
             {isMassOutput && pendingMassSurpluses.length > 0 && (
               <fieldset className="grid gap-2 rounded border p-3">
-                <legend className="font-semibold">Sobrantes de esta variedad para incorporar</legend>
+                <legend className="font-semibold">Sobrantes disponibles para incorporar</legend>
                 <p className="text-sm text-gray-600">
                   Se agregan al lote nuevo; las cantidades habituales de la receta no cambian.
                 </p>
@@ -576,14 +737,51 @@ export default async function ProductionOrderPage({
 
             <button
               type="submit"
+              disabled={!canProduce}
               className="rounded border px-4 py-2"
             >
-              {massProductIds.length > 0 ? 'Pesar y apartar masa e iniciar' : 'Iniciar Producción'}
+              {massProductIds.length > 0 ? 'Pesar y apartar producto intermedio e iniciar' : 'Iniciar Producción'}
             </button>
           </form>
         )}
 
-        {order.production_status === 'in_progress' && (
+        {pendingPhysicalWithdrawals.length > 0 && (
+          <form
+            action={confirmProductionOrderProductLotWithdrawalsAction.bind(null, order.id)}
+            className="grid gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4"
+          >
+            <h2 className="font-semibold">Confirmar retiro físico por lote</h2>
+            <p className="text-sm text-gray-700">
+              La reserva ya redujo la disponibilidad. Confirma cada lote y cantidad que retiraste físicamente; esta confirmación descuenta el saldo del lote una sola vez.
+            </p>
+            {pendingPhysicalWithdrawals.map((withdrawal) => {
+              const product = massProducts.find((row) => row.id === withdrawal.productId);
+              const lot = massLots.find((row) => row.id === withdrawal.productLotId);
+              return (
+                <label key={withdrawal.reservationId} className="flex items-start gap-2 rounded border bg-white p-3 text-sm">
+                  <input
+                    type="checkbox"
+                    name="physical_withdrawal_reservation_id"
+                    value={withdrawal.reservationId}
+                    required
+                    className="mt-1"
+                  />
+                  <span>
+                    Confirmo el retiro de <strong>{product?.name ?? 'Producto intermedio'}</strong>, lote <strong>{withdrawal.lotNumber}</strong>:
+                    {' '}{withdrawal.quantity.toFixed(4)} {product?.unitLabel ?? 'unidad base'}
+                    {lot?.location_name ? ` · ${lot.location_name}` : ''}
+                  </span>
+                </label>
+              );
+            })}
+            <input name="idempotency_key" type="hidden" value={crypto.randomUUID()} />
+            <button type="submit" className="rounded border bg-white px-4 py-2">
+              Confirmar retiro físico de los lotes seleccionados
+            </button>
+          </form>
+        )}
+
+        {order.production_status === 'in_progress' && pendingPhysicalWithdrawals.length === 0 && (
           <form
             action={completeProductionOrder.bind(
               null,
@@ -622,29 +820,33 @@ export default async function ProductionOrderPage({
             {massProductIds.length > 0 && (
               <fieldset className="grid gap-3 rounded border p-3 md:col-span-2">
                 <legend className="px-1 font-semibold">
-                  Sobrante aprovechable por lote de masa (kg)
+                  Sobrante pesado por lote retirado
                 </legend>
                 {reservedMassLots.length === 0 ? (
                   <p className="text-sm text-red-700">
-                    Esta orden no tiene lotes de masa apartados para cerrar.
+                    Esta orden no tiene lotes de producto intermedio apartados para cerrar.
                   </p>
-                ) : reservedMassLots.map((lot) => (
-                  <label key={lot.productLotId} className="text-sm">
-                    Lote {lot.lotNumber}: retirado {lot.quantity.toFixed(4)} kg
-                    <input
-                      name={`mass_surplus_${lot.productLotId}`}
-                      type="number"
-                      min="0"
-                      max={lot.quantity}
-                      step="0.0001"
-                      defaultValue="0"
-                      required
-                      className="mt-1 block w-full rounded border px-3 py-2"
-                    />
-                  </label>
-                ))}
+                ) : reservedMassLots.map((lot) => {
+                  const unitLabel = massProducts.find((product) => product.id === lot.productId)?.unitLabel
+                    ?? 'unidad base no disponible';
+                  return (
+                    <label key={lot.productLotId} className="text-sm">
+                      Lote {lot.lotNumber}: retirado {lot.quantity.toFixed(4)} {unitLabel}
+                      <input
+                        name={`mass_surplus_${lot.productLotId}`}
+                        type="number"
+                        min="0"
+                        max={lot.quantity}
+                        step="0.0001"
+                        defaultValue="0"
+                        required
+                        className="mt-1 block w-full rounded border px-3 py-2"
+                      />
+                    </label>
+                  );
+                })}
                 <p className="text-xs text-gray-600">
-                  El consumo de cada lote se calcula como peso retirado menos sobrante. El sobrante queda pendiente de destino y fuera del inventario disponible.
+                  El consumo neto es el peso retirado menos lo que se incorporó. Registra aquí el sobrante pesado; queda fuera del inventario disponible hasta que elijas un destino explícito. No se devuelve automáticamente al lote refrigerado.
                 </p>
               </fieldset>
             )}
@@ -694,11 +896,11 @@ export default async function ProductionOrderPage({
 
         {sourceMassSurpluses.length > 0 && (
           <section className="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 md:col-span-2">
-            <h2 className="font-semibold">Destino de sobrantes de masa</h2>
+            <h2 className="font-semibold">Destino de sobrantes de producto intermedio</h2>
             {sourceMassSurpluses.map((surplus) => (
               <div key={surplus.reservationId} className="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 pt-3">
                 <span>
-                  Lote {surplus.lotNumber}: {surplus.quantity.toFixed(4)} kg · {surplus.disposition ?? 'Pendiente de destino'}
+                   Lote {surplus.lotNumber}: {surplus.quantity.toFixed(4)} {massProducts.find((product) => product.id === surplus.productId)?.unitLabel ?? 'unidad base no disponible'} · {surplus.disposition ?? 'Pendiente de destino'}
                 </span>
                 {!surplus.disposition && (
                   <form action={disposeMassSurplusAsWaste.bind(null, surplus.reservationId)} className="flex flex-wrap gap-2">
@@ -767,7 +969,7 @@ export default async function ProductionOrderPage({
   Ver Trazabilidad
 </Link>
 
-        {order.production_status === 'completed' && (
+        {canShowCostSettlementForm && (
           <ProductionCostForm
             productionOrderId={order.id}
             idempotencyKey={costSettlementIdempotencyKey}

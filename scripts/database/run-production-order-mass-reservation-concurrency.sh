@@ -27,8 +27,8 @@ trap cleanup EXIT
 
 run_sql < supabase/tests/database/production_order_mass_reservation_concurrency_setup.sql
 
-start_a="BEGIN; SET LOCAL request.jwt.claim.sub = 'e1800000-0000-4000-8000-000000000001'; SELECT public.start_production_order_with_mass_lot_reservations((SELECT production_order_id FROM public.production_order_lifecycle_operations WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000002'), '[{\"product_lot_id\":\"e1880000-0000-4000-8000-000000000001\",\"quantity\":1}]'::jsonb, 'e1860000-0000-4000-8000-000000000006'); SELECT pg_sleep(2); COMMIT;"
-start_b="BEGIN; SET LOCAL request.jwt.claim.sub = 'e1800000-0000-4000-8000-000000000001'; SELECT public.start_production_order_with_mass_lot_reservations((SELECT production_order_id FROM public.production_order_lifecycle_operations WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000003'), '[{\"product_lot_id\":\"e1880000-0000-4000-8000-000000000001\",\"quantity\":1}]'::jsonb, 'e1860000-0000-4000-8000-000000000007'); COMMIT;"
+start_a="BEGIN; SET LOCAL request.jwt.claim.sub = 'e1800000-0000-4000-8000-000000000001'; SELECT public.start_production_order_with_measured_product_withdrawals((SELECT production_order_id FROM public.production_order_lifecycle_operations WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000002'), '[{\"productId\":\"e1820000-0000-4000-8000-000000000001\",\"quantity\":1}]'::jsonb, 'e1860000-0000-4000-8000-000000000006'); SELECT public.confirm_production_order_product_lot_withdrawals((SELECT production_order_id FROM public.production_order_lifecycle_operations WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000002'), ARRAY(SELECT id FROM public.production_order_product_lot_reservations WHERE production_order_id = (SELECT production_order_id FROM public.production_order_lifecycle_operations WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000002')), 'e1860000-0000-4000-8000-00000000000e'); SELECT pg_sleep(2); COMMIT;"
+start_b="BEGIN; SET LOCAL request.jwt.claim.sub = 'e1800000-0000-4000-8000-000000000001'; SELECT public.start_production_order_with_measured_product_withdrawals((SELECT production_order_id FROM public.production_order_lifecycle_operations WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000003'), '[{\"productId\":\"e1820000-0000-4000-8000-000000000001\",\"quantity\":1}]'::jsonb, 'e1860000-0000-4000-8000-000000000007'); COMMIT;"
 
 output_a="$(mktemp)"
 output_b="$(mktemp)"
@@ -67,7 +67,7 @@ then
 fi
 
 wait "$session_a"
-if ! grep -Fq "El peso retirado supera la cantidad disponible del lote." "$output_b"; then
+if ! grep -Fq "Saldo costeado insuficiente para el producto intermedio" "$output_b"; then
   echo "La segunda transacción falló por una causa distinta al saldo insuficiente:" >&2
   cat "$output_b" >&2
   rm -f "$output_a" "$output_b"
@@ -76,4 +76,4 @@ fi
 
 run_sql < supabase/tests/database/production_order_mass_reservation_concurrency_assert.sql
 rm -f "$output_a" "$output_b"
-echo "Concurrencia de apartado por lote: aprobada."
+echo "Concurrencia de pesaje y reserva FEFO de producto intermedio: aprobada."

@@ -6179,6 +6179,9 @@ export type Database = {
       }
       production_order_product_lot_reservations: {
         Row: {
+          reserved_value: number | null
+          consumed_value: number | null
+          surplus_value: number | null
           consumed_quantity: number | null
           created_at: string
           created_by: string
@@ -6195,8 +6198,15 @@ export type Database = {
           surplus_disposition_by: string | null
           surplus_disposition_reason: string | null
           surplus_quantity: number | null
+          withdrawal_status: string
+          physical_withdrawal_idempotency_key: string | null
+          physically_withdrawn_at: string | null
+          physically_withdrawn_by: string | null
         }
         Insert: {
+          reserved_value?: number | null
+          consumed_value?: number | null
+          surplus_value?: number | null
           consumed_quantity?: number | null
           created_at?: string
           created_by: string
@@ -6213,8 +6223,15 @@ export type Database = {
           surplus_disposition_by?: string | null
           surplus_disposition_reason?: string | null
           surplus_quantity?: number | null
+          withdrawal_status?: string
+          physical_withdrawal_idempotency_key?: string | null
+          physically_withdrawn_at?: string | null
+          physically_withdrawn_by?: string | null
         }
         Update: {
+          reserved_value?: number | null
+          consumed_value?: number | null
+          surplus_value?: number | null
           consumed_quantity?: number | null
           created_at?: string
           created_by?: string
@@ -6231,6 +6248,10 @@ export type Database = {
           surplus_disposition_by?: string | null
           surplus_disposition_reason?: string | null
           surplus_quantity?: number | null
+          withdrawal_status?: string
+          physical_withdrawal_idempotency_key?: string | null
+          physically_withdrawn_at?: string | null
+          physically_withdrawn_by?: string | null
         }
         Relationships: [
           {
@@ -7621,6 +7642,7 @@ export type Database = {
           last_cost: number
           minimum_stock: number
           name: string
+          prepared_product_id: string | null
           preferred_supplier_id: string | null
           reorder_quantity: number | null
           required_storage_condition: string | null
@@ -7644,6 +7666,7 @@ export type Database = {
           last_cost?: number
           minimum_stock?: number
           name: string
+          prepared_product_id?: string | null
           preferred_supplier_id?: string | null
           reorder_quantity?: number | null
           required_storage_condition?: string | null
@@ -7667,6 +7690,7 @@ export type Database = {
           last_cost?: number
           minimum_stock?: number
           name?: string
+          prepared_product_id?: string | null
           preferred_supplier_id?: string | null
           reorder_quantity?: number | null
           required_storage_condition?: string | null
@@ -9510,6 +9534,19 @@ export type Database = {
           },
         ]
       }
+      inventory_product_lots_available_fefo: {
+        Row: {
+          expiration_date: string | null
+          id: string | null
+          location_name: string | null
+          lot_number: string | null
+          physical_quantity: number | null
+          product_id: string | null
+          quantity: number | null
+          remaining_value: number | null
+        }
+        Relationships: []
+      }
       inventory_stock: {
         Row: {
           product_id: string | null
@@ -9673,6 +9710,15 @@ export type Database = {
         }
         Returns: string
       }
+      complete_production_order_with_measured_intermediate_output: {
+        Args: {
+          p_actual_mass_quantity: number
+          p_idempotency_key: string
+          p_lot_surpluses: Json
+          p_production_order_id: string
+        }
+        Returns: string
+      }
       complete_production_output_quarantine: {
         Args: {
           p_idempotency_key: string
@@ -9693,6 +9739,14 @@ export type Database = {
       }
       confirm_picking_item: {
         Args: { p_lot_number: string; p_picking_item_id: string }
+        Returns: string
+      }
+      confirm_production_order_product_lot_withdrawals: {
+        Args: {
+          p_idempotency_key: string
+          p_production_order_id: string
+          p_reservation_ids: string[]
+        }
         Returns: string
       }
       confirm_picking_item_with_condition: {
@@ -10086,6 +10140,14 @@ export type Database = {
         Args: {
           p_idempotency_key: string
           p_lot_allocations: Json
+          p_production_order_id: string
+        }
+        Returns: string
+      }
+      start_production_order_with_measured_product_withdrawals: {
+        Args: {
+          p_idempotency_key: string
+          p_product_withdrawals: Json
           p_production_order_id: string
         }
         Returns: string

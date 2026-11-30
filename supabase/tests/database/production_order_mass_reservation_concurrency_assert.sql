@@ -25,6 +25,7 @@ BEGIN
     SELECT 1 FROM public.product_lots
     WHERE id = 'e1880000-0000-4000-8000-000000000001'
       AND quantity = 0.5
+      AND remaining_value = 5
       AND status = 'available'
   ) THEN
     RAISE EXCEPTION
@@ -36,6 +37,10 @@ BEGIN
     WHERE production_order_id = order_a
       AND product_lot_id = 'e1880000-0000-4000-8000-000000000001'
       AND reserved_quantity = 1
+      AND reserved_value = 10
+      AND consumed_quantity IS NULL
+      AND withdrawal_status = 'withdrawn'
+      AND physically_withdrawn_at IS NOT NULL
   ) <> 1 OR EXISTS (
     SELECT 1 FROM public.production_order_product_lot_reservations
     WHERE production_order_id = order_b
@@ -54,6 +59,18 @@ BEGIN
   ) <> 1 THEN
     RAISE EXCEPTION
       'exactly one concurrent start must be audited';
+  END IF;
+
+  IF (
+    SELECT count(*) FROM public.production_order_product_lot_withdrawal_operations
+    WHERE idempotency_key = 'e1860000-0000-4000-8000-00000000000e'
+      AND production_order_id = order_a
+      AND cardinality(reservation_ids) = 1
+  ) <> 1 OR EXISTS (
+    SELECT 1 FROM public.production_order_product_lot_withdrawal_operations
+    WHERE production_order_id = order_b
+  ) THEN
+    RAISE EXCEPTION 'physical withdrawal did not remain atomic and linked to only the winning order';
   END IF;
 END;
 $test$;

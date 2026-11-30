@@ -266,12 +266,14 @@ INSERT INTO public.production_outputs (
 
 INSERT INTO public.production_outputs (
   id, production_order_id, product_id, quantity_produced,
-  mass_quantity_produced, quality_status
+  unit_cost, total_cost, mass_quantity_produced, quality_status
 ) VALUES (
   'fa000000-0000-4000-8000-000000000002',
   'f8000000-0000-4000-8000-000000000002',
   'f4000000-0000-4000-8000-000000000002',
   1,
+  11.1628,
+  24.00,
   2.15,
   'pending'
 );
@@ -470,11 +472,12 @@ BEGIN
     SELECT 1 FROM public.product_lots
     WHERE production_output_id = 'fa000000-0000-4000-8000-000000000002'
       AND initial_quantity = 2.15 AND quantity = 1.15
-      AND status = 'available'
+      AND remaining_value = 12.8372 AND status = 'available'
   ) OR (
     SELECT count(*) FROM public.production_order_product_lot_reservations
     WHERE production_order_id = 'f8000000-0000-4000-8000-000000000003'
-      AND reserved_quantity = 1 AND withdrawal_status = 'withdrawn'
+      AND reserved_quantity = 1 AND reserved_value = 11.1628
+      AND withdrawal_status = 'withdrawn'
       AND physically_withdrawn_at IS NOT NULL
   ) <> 1 OR (
     SELECT count(*) FROM public.production_order_product_lot_withdrawal_operations

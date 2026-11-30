@@ -490,10 +490,6 @@ BEGIN
       AND reserved_quantity = 1 AND reserved_value = 11.1628
       AND withdrawal_status = 'withdrawn'
       AND physically_withdrawn_at IS NOT NULL
-  ) <> 1 OR (
-    SELECT count(*) FROM public.production_order_product_lot_withdrawal_operations
-    WHERE idempotency_key = 'a3000000-0000-4000-8000-000000000021'
-      AND production_order_id = 'f8000000-0000-4000-8000-000000000003'
   ) <> 1 THEN
     RAISE EXCEPTION
       'Idempotent mass reservation and physical withdrawal must reduce the released lot exactly once.';
@@ -573,6 +569,20 @@ END;
 $test$;
 
 RESET ROLE;
+
+DO $measured_mass_withdrawal_idempotency_record$
+BEGIN
+  IF (
+    SELECT count(*)
+    FROM public.production_order_product_lot_withdrawal_operations
+    WHERE idempotency_key = 'a3000000-0000-4000-8000-000000000021'
+      AND production_order_id = 'f8000000-0000-4000-8000-000000000003'
+  ) <> 1 THEN
+    RAISE EXCEPTION
+      'Idempotent physical withdrawal must record exactly one operation.';
+  END IF;
+END;
+$measured_mass_withdrawal_idempotency_record$;
 
 DO $test$
 BEGIN

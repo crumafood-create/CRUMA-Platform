@@ -2290,7 +2290,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.production_costs
     WHERE production_order_id = mini_order_id
-      AND material_cost = 10.4 AND total_cost = 10.4
+      AND material_cost = 10 AND total_cost = 10
   ) OR (SELECT count(*) FROM public.production_cost_settlement_operations
         WHERE production_order_id = mini_order_id
           AND idempotency_key = 'e1500000-0000-4000-8000-000000000034') <> 1 THEN

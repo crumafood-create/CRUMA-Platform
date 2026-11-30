@@ -3,6 +3,7 @@ BEGIN;
 DO $test$
 DECLARE
   unexpected_privileges integer;
+  unexpected_details text;
 BEGIN
   SELECT count(*)
   INTO unexpected_privileges
@@ -15,10 +16,20 @@ BEGIN
       'TRIGGER'
     );
 
+  SELECT string_agg(
+    format('%I.%I: %s to %s', table_schema, table_name, privilege_type, grantee),
+    ', ' ORDER BY table_schema, table_name, privilege_type, grantee
+  )
+  INTO unexpected_details
+  FROM information_schema.role_table_grants
+  WHERE table_schema = 'public'
+    AND grantee IN ('anon', 'authenticated')
+    AND privilege_type IN ('TRUNCATE', 'REFERENCES', 'TRIGGER');
+
   IF unexpected_privileges <> 0 THEN
     RAISE EXCEPTION
-      'Found % dangerous table privileges for anon/authenticated',
-      unexpected_privileges;
+      'Found % dangerous table privileges for anon/authenticated: %',
+      unexpected_privileges, unexpected_details;
   END IF;
 END;
 $test$;
@@ -67,3 +78,4 @@ END;
 $test$;
 
 ROLLBACK;
+

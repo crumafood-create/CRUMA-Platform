@@ -1904,17 +1904,14 @@ WHERE production_order_id IN (
     'e1500000-0000-4000-8000-000000000039'
   )
 );
-INSERT INTO public.production_outputs (
-  id, production_order_id, product_id, quantity_produced,
-  mass_quantity_produced, unit_cost, total_cost, quality_status
-)
-SELECT
-  'e1600000-0000-4000-8000-000000000003',
-  operation.production_order_id,
-  'e1200000-0000-4000-8000-000000000007',
-  1, 0.1, 20, 2, 'released'
+UPDATE public.production_outputs AS output_row
+SET id = 'e1600000-0000-4000-8000-000000000003',
+    unit_cost = 20,
+    total_cost = 2,
+    quality_status = 'released'
 FROM public.production_order_lifecycle_operations AS operation
-WHERE operation.idempotency_key = 'e1500000-0000-4000-8000-000000000028';
+WHERE output_row.production_order_id = operation.production_order_id
+  AND operation.idempotency_key = 'e1500000-0000-4000-8000-000000000028';
 INSERT INTO public.product_lots (
   id, product_id, lot_number, production_output_id,
   initial_quantity, quantity, status

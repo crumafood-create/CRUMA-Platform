@@ -429,7 +429,15 @@ BEGIN
   END;
   IF (SELECT count(*) FROM public.cheese_preparation_operations) <> v_operation_count
      OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation') <> v_movement_count
-     OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0.245
+     OR NOT EXISTS (
+       SELECT 1 FROM public.product_lots AS lot
+       JOIN public.prepared_ingredient_product_lot_migrations AS transfer ON transfer.product_lot_id = lot.id
+       WHERE transfer.raw_material_lot_id = current_setting('test.trim_lot_id')::uuid
+         AND transfer.transfer_type = 'direct_preparation'
+         AND lot.quantity = 0.245 AND lot.remaining_value = 4.9000 AND lot.status = 'available'
+     )
+     OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0
+     OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 'quarantine'
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> v_trim_stock
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> v_target_stock THEN
     RAISE EXCEPTION 'Rejected grated-material identity wrote partial operations or changed balances.';
@@ -452,8 +460,16 @@ BEGIN
   END;
   IF (SELECT count(*) FROM public.cheese_preparation_operations) <> v_operation_count
      OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation') <> v_movement_count
-     OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0.245
-     OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 'available'
+     OR NOT EXISTS (
+       SELECT 1 FROM public.product_lots AS lot
+       JOIN public.prepared_ingredient_product_lot_migrations AS transfer ON transfer.product_lot_id = lot.id
+       WHERE transfer.raw_material_lot_id = current_setting('test.trim_lot_id')::uuid
+         AND transfer.transfer_type = 'direct_preparation'
+         AND lot.quantity = 0.245 AND lot.remaining_value = 4.9000 AND lot.status = 'available'
+         AND lot.expiration_date = current_date - 1
+     )
+     OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0
+     OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 'quarantine'
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> v_trim_stock
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> v_target_stock THEN
     RAISE EXCEPTION 'Rejected expired grating wrote partial operations or changed balances.';

@@ -2343,7 +2343,7 @@ ALTER TABLE public.production_order_product_lot_reservations
 -- Construct a legacy row that predates measured physical-withdrawal confirmation.
 -- Keep the guard active for the RPC behavior assertions below.
 ALTER TABLE public.production_order_product_lot_reservations
-  DISABLE TRIGGER production_order_product_lot_requires_physical_withdrawal;
+  DISABLE TRIGGER production_order_prepared_product_requires_withdrawal_confirmation;
 INSERT INTO public.production_order_product_lot_reservations (
   production_order_id, production_order_item_id, product_lot_id,
   reserved_quantity, created_by
@@ -2369,7 +2369,7 @@ UPDATE public.production_order_product_lot_reservations
 SET reserved_value = NULL, consumed_value = NULL, surplus_value = NULL
 WHERE product_lot_id = 'e1620000-0000-4000-8000-000000000003';
 ALTER TABLE public.production_order_product_lot_reservations
-  ENABLE TRIGGER production_order_product_lot_requires_physical_withdrawal;
+  ENABLE TRIGGER production_order_prepared_product_requires_withdrawal_confirmation;
 
 SET LOCAL ROLE authenticated;
 DO $test$

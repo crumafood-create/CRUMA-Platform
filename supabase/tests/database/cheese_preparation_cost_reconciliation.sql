@@ -200,34 +200,19 @@ WHERE id IN (
   current_setting('test.grated_material_id')::uuid
 );
 
--- Show the policy that the direct-availability RPC will read for each output material.
-SELECT material.internal_code, material.required_storage_condition,
-  material.default_storage_use, material.default_inventory_location_id,
-  location.location_use, location.storage_condition, location.is_active, location.deleted_at
-FROM public.raw_materials AS material
-LEFT JOIN public.inventory_locations AS location
-  ON location.id = material.default_inventory_location_id
-WHERE material.id IN (
-  current_setting('test.party_material_id')::uuid,
-  current_setting('test.traditional_material_id')::uuid,
-  current_setting('test.trim_material_id')::uuid,
-  current_setting('test.grated_material_id')::uuid
-)
-ORDER BY material.internal_code;
-
-INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id)
+INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id, storage_condition)
 VALUES (current_setting('test.source_lot_id')::uuid, current_setting('test.source_material_id')::uuid,
-  'CHEESE-SOURCE-' || left(current_setting('test.admin_id'), 8), 0.907, 20, 'available', current_setting('test.source_location_id')::uuid);
-INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, expiration_date, quantity, unit_cost, status, inventory_location_id)
+  'CHEESE-SOURCE-' || left(current_setting('test.admin_id'), 8), 0.907, 20, 'available', current_setting('test.source_location_id')::uuid, 'refrigerated');
+INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, expiration_date, quantity, unit_cost, status, inventory_location_id, storage_condition)
 VALUES (current_setting('test.expired_source_lot_id')::uuid, current_setting('test.source_material_id')::uuid,
   'CHEESE-EXPIRED-SOURCE-' || left(current_setting('test.admin_id'), 8), current_date - 1,
-  0.1000, 20, 'available', current_setting('test.source_location_id')::uuid);
+  0.1000, 20, 'available', current_setting('test.source_location_id')::uuid, 'refrigerated');
 INSERT INTO public.inventory_movements (item_type, item_id, movement_type, quantity, previous_stock, new_stock, reference_type, reference_id, notes)
 VALUES ('raw_material', current_setting('test.source_material_id')::uuid, 'entry', 0.907, 0, 0.907,
   'cheese_preparation_test_seed', current_setting('test.source_lot_id')::uuid, 'Test-only opening balance');
-INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id)
+INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id, storage_condition)
 VALUES (current_setting('test.tiny_source_lot_id')::uuid, current_setting('test.tiny_source_material_id')::uuid,
-  'CHEESE-TINY-' || left(current_setting('test.admin_id'), 8), 0.0003, 20, 'available', current_setting('test.source_location_id')::uuid);
+  'CHEESE-TINY-' || left(current_setting('test.admin_id'), 8), 0.0003, 20, 'available', current_setting('test.source_location_id')::uuid, 'refrigerated');
 INSERT INTO public.inventory_movements (item_type, item_id, movement_type, quantity, previous_stock, new_stock, reference_type, reference_id, notes)
 VALUES ('raw_material', current_setting('test.tiny_source_material_id')::uuid, 'entry', 0.0003, 0, 0.0003,
   'cheese_preparation_test_seed', current_setting('test.tiny_source_lot_id')::uuid, 'Smallest supported weight balance');

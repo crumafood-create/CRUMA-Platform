@@ -987,3 +987,6 @@ La regresión también comprueba que, mientras está retenido, el lote conserva 
 
 
 - CI #4422 imprimió la política del material preparado y confirmó que su condición, uso y ubicación refrigerada eran válidos. La causa era distinta: el lote de queso de entrada de la fixture omitía `storage_condition`, así que la RPC no podía comprobar que la preparación provenía de almacenamiento refrigerado. Los lotes de origen del caso normal, caducado y de cantidad mínima ahora declaran esa condición en la prueba. Se quitó la consulta diagnóstica temporal; no cambia código de producción ni se aplicó una migración remota. CI #4423 debe validar el caso de punta a punta.
+
+
+- CI #4423 confirmó que las salidas directas de preparación ya no son lotes en cuarentena; la fixture heredada intentaba inspeccionarlas y liberarlas por Calidad. La prueba de corte ahora verifica cantidades, valores, destinos y ausencia de decisiones de Calidad en los dos lotes disponibles directamente. La inspección/liberación y corrección de almacenamiento históricas quedan aisladas en un lote de cuarentena sintético, ligado a una operación de origen, para no borrar esa cobertura. El vencimiento FEFO del recorte se valida sobre el producto intermedio transferido, que es el saldo físico. CI #4424 debe ejecutar ambas rutas.

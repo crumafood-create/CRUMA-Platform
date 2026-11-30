@@ -292,7 +292,6 @@ DECLARE
   v_output_lot_id uuid;
   source_product_id uuid;
   source_previous numeric(18,4);
-  target_previous numeric(18,4);
   input_cost numeric(18,4);
   source_unit_cost numeric(18,4);
   output_cost numeric(18,4);
@@ -401,7 +400,6 @@ BEGIN
   IF output_cost < 0 OR unexplained_cost < 0 THEN RAISE EXCEPTION 'Cheese grating cost allocation is invalid.' USING ERRCODE = '23514'; END IF;
   output_unit_cost := round(output_cost / p_grated_weight_kg, 4);
   source_previous := source_material.current_stock;
-  target_previous := target_material.current_stock;
   INSERT INTO public.cheese_preparation_operations (
     idempotency_key, operation_type, source_lot_id, source_material_id, source_quantity,
     source_unit_cost, source_cost, output_material_id, output_quantity, output_weight_kg,
@@ -436,8 +434,6 @@ BEGIN
       source_previous - p_source_quantity_kg, 'cheese_preparation', op_id,
       'Rallado de recorte heredado; lote ' || source_lot.lot_number || '; costo insumo ' || input_cost::text, auth.uid());
   END IF;
-  UPDATE public.raw_materials SET current_stock = target_previous + p_grated_weight_kg, updated_at = now()
-  WHERE id = target_material.id;
   INSERT INTO public.raw_material_lots (raw_material_id, lot_number, expiration_date, quantity, unit_cost, remaining_value, status)
   VALUES (target_material.id, 'CHEESE-GRATED-' || replace(op_id::text, '-', ''), NULL,
     p_grated_weight_kg, output_unit_cost, output_cost, 'quarantine') RETURNING id INTO v_output_lot_id;

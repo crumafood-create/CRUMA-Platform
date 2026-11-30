@@ -1004,3 +1004,6 @@ La regresión también comprueba que, mientras está retenido, el lote conserva 
 
 
 - CI #4428 pasó la compilación, las pruebas de aplicación, Storybook y la creación de la base. La prueba SQL llegó a la conciliación del rallado, pero el bloque de aserciones compuesto no reveló cuál saldo discrepaba. Se separó en comprobaciones identificables para el puente, lote intermedio, saldos agregados, movimiento y valor del producto, conservando el mismo comportamiento esperado. CI #4429 dará el resultado específico; no se aplicó migración remota.
+
+
+- CI #4429 pasó el caso de grating y señaló que la salida directa, aunque se transfiere a product_lots, también incrementaba raw_materials.current_stock. Eso duplicaba el saldo entre catálogos. La RPC ya no registra el rallado directo como stock de materia prima; la entrada del producto intermedio sigue ocurriendo por la transferencia idempotente. La regresión comprueba que el saldo de materia prima permanezca en cero y que el lote y el movimiento del producto conserven cantidad y costo conciliados. CI #4430 debe verificar el SQL completo. No se aplicó migración remota.

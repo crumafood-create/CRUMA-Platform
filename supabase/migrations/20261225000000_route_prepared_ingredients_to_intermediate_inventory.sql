@@ -29,6 +29,7 @@ WHERE (public.inventory_locations.location_use IS NULL
 DO $configure_cold_cheese_preparations$
 DECLARE
   semi_location_id uuid;
+  cheese_material_count integer;
 BEGIN
   SELECT id INTO semi_location_id FROM public.inventory_locations
   WHERE slug = 'REF-SEMI-01' AND is_active AND deleted_at IS NULL
@@ -36,18 +37,21 @@ BEGIN
   IF semi_location_id IS NULL THEN
     RAISE EXCEPTION 'REF-SEMI-01 must be active refrigerated semielaborado storage.';
   END IF;
-  IF EXISTS (
+  SELECT count(*) INTO cheese_material_count FROM public.raw_materials
+  WHERE internal_code IN ('MP-QSO-RECORTE', 'MP-QSO-RALLADO');
+  IF cheese_material_count NOT IN (0, 2) OR EXISTS (
     SELECT 1 FROM public.raw_materials AS material
     WHERE material.internal_code IN ('MP-QSO-RECORTE', 'MP-QSO-RALLADO')
       AND (material.prepared_product_id IS NULL OR material.unit_of_measure_id IS NULL)
-  ) OR (SELECT count(*) FROM public.raw_materials
-        WHERE internal_code IN ('MP-QSO-RECORTE', 'MP-QSO-RALLADO')) <> 2 THEN
+  ) THEN
     RAISE EXCEPTION 'Cheese trim and grated cheese must both map to prepared intermediate products.';
   END IF;
-  UPDATE public.raw_materials
-  SET required_storage_condition = 'refrigerated', default_storage_use = 'prepared_ingredient',
-      default_inventory_location_id = semi_location_id, updated_at = now()
-  WHERE internal_code IN ('MP-QSO-RECORTE', 'MP-QSO-RALLADO');
+  IF cheese_material_count = 2 THEN
+    UPDATE public.raw_materials
+    SET required_storage_condition = 'refrigerated', default_storage_use = 'prepared_ingredient',
+        default_inventory_location_id = semi_location_id, updated_at = now()
+    WHERE internal_code IN ('MP-QSO-RECORTE', 'MP-QSO-RALLADO');
+  END IF;
 END;
 $configure_cold_cheese_preparations$;
 

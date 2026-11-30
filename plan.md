@@ -886,3 +886,9 @@ La regresión también comprueba que, mientras está retenido, el lote conserva 
 
 - Proyecto enlazado confirmado: `poglpqvmbrfcvtuspvtx`. `supabase migration list` y `supabase db push --dry-run` coinciden: `20261208000000`, `20261209000000` y `20261210000000` estan registradas en desarrollo; siguen pendientes para el despliegue en desarrollo `20261211000000_close_preparation_and_raw_storage_races.sql` y `20261212000000_serialize_freezing_and_storage_assignment.sql`.
 - CI #4361 reconstruyo una base limpia, aplico ambas migraciones y aprobo las regresiones, incluidas las carreras de `20261212000000`. Por tanto, las dos pendientes estan validadas unicamente en CI; no se aplicaron a desarrollo. El simulacro fue de solo lectura.
+
+### Detalle por producto y lote en el cierre diario de Calidad (2026-11-29)
+
+- `/qa/retention` presenta cada muestra del cierre diario con producto, lote y cantidad, además de los totales. Reutiliza las líneas históricas de `quality_retention_daily_close_items`; no agrega migraciones ni modifica el proceso de cierre.
+- Evidencia manual en desarrollo: el cierre `2026-11-29` mostró 4 lotes de Tequeños Party Queso Crudos con 3 piezas cada uno (12 en total); `2026-11-18` conservó 1 lote con 3 piezas. El detalle permanece visible aunque el estado actual de la muestra haya cambiado.
+- Verificación local: 2 pruebas focalizadas, `tsc --noEmit`, ESLint focalizado y `git diff --check` de los archivos funcionales pasaron. CI #4368 aprobó `build` (typecheck, lint, cobertura unitaria y build), `storybook` (pruebas y snapshots visuales) y `database` (`db:verify` en base limpia); la integración sigue pendiente y no se declara cerrada la historia #10, que conserva criterios pendientes. [CI #4368](https://github.com/crumafood-create/CRUMA-Platform/actions/runs/46300394839).

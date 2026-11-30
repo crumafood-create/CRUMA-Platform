@@ -1905,8 +1905,7 @@ WHERE production_order_id IN (
   )
 );
 UPDATE public.production_outputs AS output_row
-SET id = 'e1600000-0000-4000-8000-000000000003',
-    unit_cost = 20,
+SET unit_cost = 20,
     total_cost = 2,
     quality_status = 'released'
 FROM public.production_order_lifecycle_operations AS operation
@@ -1918,7 +1917,13 @@ INSERT INTO public.product_lots (
 ) VALUES (
   'e1620000-0000-4000-8000-000000000001',
   'e1200000-0000-4000-8000-000000000007',
-  'LFC-FILL-A', 'e1600000-0000-4000-8000-000000000003',
+  'LFC-FILL-A', (
+    SELECT output_row.id
+    FROM public.production_outputs AS output_row
+    JOIN public.production_order_lifecycle_operations AS operation
+      ON operation.production_order_id = output_row.production_order_id
+    WHERE operation.idempotency_key = 'e1500000-0000-4000-8000-000000000028'
+  ),
   0.1, 0.1, 'available'
 );
 INSERT INTO public.production_outputs (

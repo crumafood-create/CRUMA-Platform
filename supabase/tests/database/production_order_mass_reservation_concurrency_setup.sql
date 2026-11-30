@@ -331,5 +331,7 @@ BEGIN
 END;
 $test$;
 
+-- La prueba de mezcla previa consume 0.5 kg del lote inicial de 1.5 kg.
+-- La carrera empieza con 1 kg; la orden ganadora retira ese saldo completo.
 COMMIT;
 

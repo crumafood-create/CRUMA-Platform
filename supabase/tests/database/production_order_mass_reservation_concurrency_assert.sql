@@ -24,9 +24,9 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.product_lots
     WHERE id = 'e1880000-0000-4000-8000-000000000001'
-      AND quantity = 0.5
-      AND remaining_value = 5
-      AND status = 'available'
+      AND quantity = 0
+      AND remaining_value = 0
+      AND status = 'depleted'
   ) THEN
     RAISE EXCEPTION
       'concurrent reservations changed the source lot by an incorrect amount: quantity %, remaining value %, status %, reserved quantity %, reserved value %, planned quantity %',

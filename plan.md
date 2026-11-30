@@ -1010,3 +1010,6 @@ La regresión también comprueba que, mientras está retenido, el lote conserva 
 
 
 - CI #4430 pasó build, Storybook y las comprobaciones de saldo de materia prima tras retirar el incremento duplicado. La suite señaló que la aserción aún buscaba el costo de salida en el lote puente crudo; la transferencia directa pone ese saldo puente en cero y conserva los $4.7400 en el lote disponible de queso rallado intermedio. La prueba ahora valida ambos lados de esa transferencia. CI #4431 debe confirmar el recorrido completo. No se aplicó migración remota.
+
+
+- CI #4431 pasó la conciliación del rallado directo y alcanzó la regresión de Calidad heredada. Esa prueba crea un lote sintético para preservar el flujo histórico, pero comparaba la inspección contra el lote directo del nuevo flujo. La aserción ya apunta al ID histórico inspeccionado; las pruebas de saldo, caducidad y costo del lote directo permanecen separadas. CI #4432 debe validar ambos recorridos. No se aplicó migración remota.

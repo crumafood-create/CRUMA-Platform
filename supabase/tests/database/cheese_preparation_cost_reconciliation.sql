@@ -607,10 +607,7 @@ BEGIN
       AND inspection.accepted_quantity = 0.001
       AND inspection.rejected_quantity = 0
       AND inspection.subject_type = 'raw_material_lot'
-      AND inspection.raw_material_lot_id = (
-        SELECT output_lot_id FROM public.cheese_preparation_operations
-        WHERE id = current_setting('test.grate_id')::uuid
-      )
+      AND inspection.raw_material_lot_id = current_setting('test.legacy_grated_lot_id')::uuid
   ) THEN
     RAISE EXCEPTION 'Prepared ingredient inspection did not persist an unambiguous passed result.';
   END IF;

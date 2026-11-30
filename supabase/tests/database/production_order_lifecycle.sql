@@ -2034,8 +2034,8 @@ BEGIN
   ) OR NOT EXISTS (
     SELECT 1 FROM public.production_order_items
     WHERE production_order_id = mini_order_id
-      AND product_id = 'e1200000-0000-4000-8000-000000000004'
-      AND planned_quantity = 0.05
+      AND product_id = 'e1200000-0000-4000-8000-000000000002'
+      AND planned_quantity = 0.5
   ) OR (SELECT remaining_value FROM public.product_lots
         WHERE id = 'e1620000-0000-4000-8000-000000000003') IS NOT NULL THEN
     RAISE EXCEPTION 'Recipe planning or preservation of an unknown historical value failed.';
@@ -2043,10 +2043,10 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.production_order_items
     WHERE production_order_id = traditional_order_id
-      AND product_id = 'e1200000-0000-4000-8000-000000000004'
-      AND planned_quantity = 0.05
+      AND product_id = 'e1200000-0000-4000-8000-000000000002'
+      AND planned_quantity = 1.4
   ) THEN
-    RAISE EXCEPTION 'Recipe planning must preserve 0.5/1.4 kg filling and its separate dough intermediate.';
+    RAISE EXCEPTION 'Recipe planning must preserve separate dough and filling quantities of 0.5 kg for minis and 1.4 kg for traditional empanadas.';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.recipe_items

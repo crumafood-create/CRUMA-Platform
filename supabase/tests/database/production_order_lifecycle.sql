@@ -1727,31 +1727,21 @@ INSERT INTO public.recipes (
    'e1200000-0000-4000-8000-000000000008',
    'Lifecycle Traditional Ham Cheese Recipe', 50,
    'e1210000-0000-4000-8000-000000000002', true);
-INSERT INTO public.categories (
-  id, slug, name, is_active
-) VALUES (
-  'e1430000-0000-4000-8000-000000000001',
-  'lifecycle-prepared-ingredients', 'Lifecycle Prepared Ingredients', true
-);
-INSERT INTO public.product_families (
-  id, category_id, slug, name, description, is_active
-) VALUES (
-  'e1440000-0000-4000-8000-000000000001',
-  'e1430000-0000-4000-8000-000000000001',
-  'ingredientes-preparados', 'Ingredientes preparados',
-  'Prepared ingredient intermediates', true
-);
 INSERT INTO public.products (
   id, slug, internal_code, name, status, category_id, family_id,
   unit_of_measure_id
-) VALUES (
+)
+SELECT
   'e1200000-0000-4000-8000-000000000007',
   'lifecycle-ham-cheese-filling', 'LFC-FILL-HC',
   'Lifecycle Ham Cheese Filling', 'active',
-  'e1430000-0000-4000-8000-000000000001',
-  'e1440000-0000-4000-8000-000000000001',
+  family.category_id, family.id,
   'e1210000-0000-4000-8000-000000000001'
-);
+FROM public.product_families AS family
+WHERE family.slug = 'ingredientes-preparados'
+  AND family.category_id IS NOT NULL
+  AND family.is_active IS TRUE
+  AND family.deleted_at IS NULL;
 INSERT INTO public.raw_materials (
   id, slug, internal_code, name, unit_of_measure_id,
   current_stock, average_cost, last_cost, is_active

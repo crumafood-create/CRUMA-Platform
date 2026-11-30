@@ -995,3 +995,6 @@ La regresión también comprueba que, mientras está retenido, el lote conserva 
 
 
 - CI #4425 pasó compilación, pruebas de aplicación y Storybook; la suite SQL reveló que varias regresiones de rallado directo todavía invocaban la firma histórica de 7 argumentos aunque el flujo vigente requiere la fecha y usa la firma de 8. Los casos normal, idempotente, vencido y congelado ahora llaman el RPC vigente. La función vigente rechaza explícitamente recorte con condición congelada mientras no haya procedimiento aprobado; la regresión comprueba el motivo esperado y que saldo, valor, stock, operaciones y movimientos no cambien. No se aplica ninguna migración remota. CI #4426 debe validar este head.
+
+
+- CI #4426 confirmó compilación, pruebas de aplicación y Storybook. La suite SQL llegó al rallado y encontró que la prueba negativa de vencimiento restauraba el lote de recorte intermedio a +30 días, ampliando indebidamente su caducidad original de +7 antes del caso válido. La fixture vuelve a la fecha real +7; así, el rallado conserva la caducidad del recorte y la prueba de congelado alcanza el rechazo explícito. CI #4427 volverá a ejecutar el runner completo; no se aplicó ninguna migración remota.

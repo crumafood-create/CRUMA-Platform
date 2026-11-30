@@ -475,7 +475,7 @@ BEGIN
     RAISE EXCEPTION 'Rejected expired grating wrote partial operations or changed balances.';
   END IF;
   UPDATE public.product_lots
-  SET expiration_date = current_date + 30
+  SET expiration_date = current_date + 7
   WHERE id = (SELECT product_lot_id FROM public.prepared_ingredient_product_lot_migrations
     WHERE raw_material_lot_id = current_setting('test.trim_lot_id')::uuid
       AND transfer_type = 'direct_preparation');

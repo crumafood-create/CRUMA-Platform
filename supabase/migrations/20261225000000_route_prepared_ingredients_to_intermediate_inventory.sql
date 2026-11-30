@@ -1,5 +1,31 @@
 BEGIN;
 
+-- Fresh databases do not have the administrator-created semielaborado
+-- location. Seed its logical classification while leaving physical coordinates
+-- untouched; reject a slug already assigned to an incompatible location.
+INSERT INTO public.inventory_locations (
+  slug, name, description, zone, aisle, rack, level, position,
+  is_active, location_use, storage_condition
+)
+VALUES (
+  'REF-SEMI-01',
+  'Refrigeración de semielaborados',
+  'Ubicación refrigerada para ingredientes preparados.',
+  'REFRIGERADOR', NULL, NULL, NULL, NULL,
+  true, 'prepared_ingredient', 'refrigerated'
+)
+ON CONFLICT (slug) DO UPDATE
+SET name = EXCLUDED.name,
+    description = EXCLUDED.description,
+    location_use = EXCLUDED.location_use,
+    storage_condition = EXCLUDED.storage_condition,
+    is_active = true,
+    updated_at = now()
+WHERE (public.inventory_locations.location_use IS NULL
+       AND public.inventory_locations.storage_condition IS NULL)
+   OR (public.inventory_locations.location_use = 'prepared_ingredient'
+       AND public.inventory_locations.storage_condition = 'refrigerated');
+
 DO $configure_cold_cheese_preparations$
 DECLARE
   semi_location_id uuid;

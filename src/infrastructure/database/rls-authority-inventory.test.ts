@@ -10,18 +10,18 @@ describe('inventario de autoridad RLS', () => {
   const summary = summarizeRlsDependencies();
 
   it('reconstruye las políticas vigentes sin perder su tabla', () => {
-    expect(policies).toHaveLength(224);
+    expect(policies).toHaveLength(226);
     expect(summary).toEqual({
-      policies: 224,
+      policies: 226,
       authority: {
-        is_admin_exclusive: 61,
+        is_admin_exclusive: 63,
         mixed: 0,
         not_is_admin: 163,
       },
       openReads: 35,
       openWrites: 13,
       missingReads: [],
-      functionGuards: 96,
+      functionGuards: 111,
       anonWriteGrants: 136,
       authenticatedWriteGrants: 139,
     });

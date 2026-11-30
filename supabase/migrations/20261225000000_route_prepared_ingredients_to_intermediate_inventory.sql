@@ -346,6 +346,9 @@ BEGIN
   ELSE
     output_expiration_date := source_lot.expiration_date;
   END IF;
+  IF source_lot.storage_condition = 'frozen' THEN
+    RAISE EXCEPTION 'Frozen cheese trim cannot be grated without an approved thawing procedure.' USING ERRCODE = '23514';
+  END IF;
   IF output_expiration_date IS NULL OR output_expiration_date < current_date THEN
     RAISE EXCEPTION 'The grated output must retain a valid trim expiration date.' USING ERRCODE = '23514';
   END IF;

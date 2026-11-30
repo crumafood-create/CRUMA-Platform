@@ -421,7 +421,7 @@ BEGIN
     PERFORM public.record_cheese_grating(
       current_setting('test.trim_lot_id')::uuid,
       current_setting('test.source_material_id')::uuid,
-      0.245, 0.237, 0.008, gen_random_uuid(),
+      0.245, 0.237, 0.008, CURRENT_DATE + 7, gen_random_uuid(),
       'Debe rechazar queso de entrada como salida de rallado'
     );
     RAISE EXCEPTION 'Cheese grating accepted a non-grated material.';
@@ -452,7 +452,7 @@ BEGIN
     PERFORM public.record_cheese_grating(
       current_setting('test.trim_lot_id')::uuid,
       current_setting('test.grated_material_id')::uuid,
-      0.245, 0.237, 0.008, gen_random_uuid(),
+      0.245, 0.237, 0.008, CURRENT_DATE + 7, gen_random_uuid(),
       'Debe rechazar recorte vencido'
     );
     RAISE EXCEPTION 'Cheese grating accepted an expired trim lot.';
@@ -485,7 +485,7 @@ SELECT set_config('test.grate_id', public.record_cheese_grating(
   current_setting('test.trim_lot_id')::uuid,
   current_setting('test.grated_material_id')::uuid,
   0.245,
-  0.237, 0.008, current_setting('test.grate_key')::uuid,
+  0.237, 0.008, CURRENT_DATE + 7, current_setting('test.grate_key')::uuid,
   '245 g de recorte: 237 g rallados y 8 g de merma'
 )::text, true);
 SELECT set_config('test.legacy_grated_lot_id', gen_random_uuid()::text, true);
@@ -497,7 +497,7 @@ SELECT set_config('test.grate_retry_id', public.record_cheese_grating(
   current_setting('test.trim_lot_id')::uuid,
   current_setting('test.grated_material_id')::uuid,
   0.245,
-  0.237, 0.008, current_setting('test.grate_key')::uuid,
+  0.237, 0.008, CURRENT_DATE + 7, current_setting('test.grate_key')::uuid,
   '245 g de recorte: 237 g rallados y 8 g de merma'
 )::text, true);
 RESET ROLE;
@@ -1145,6 +1145,7 @@ SET LOCAL ROLE authenticated;
 DO $frozen_cheese_preparation_rejected$
 DECLARE
   v_rejected boolean;
+  v_error text;
   v_operations bigint;
   v_lots bigint;
   v_movements bigint;
@@ -1188,14 +1189,16 @@ BEGIN
     PERFORM public.record_cheese_grating(
       current_setting('test.frozen_trim_lot_id')::uuid,
       current_setting('test.grated_material_id')::uuid,
-      0.1000, 0.0900, 0.0100,
+      0.1000, 0.0900, 0.0100, CURRENT_DATE + 7,
       current_setting('test.frozen_grate_key')::uuid,
       'Reject frozen cheese trim without approved thawing procedure'
     );
   EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
     v_rejected := true;
   END;
   IF NOT v_rejected
+     OR v_error <> 'Frozen cheese trim cannot be grated without an approved thawing procedure.'
      OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.frozen_trim_lot_id')::uuid) <> 0.1000
      OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = current_setting('test.frozen_trim_lot_id')::uuid) <> 2
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> v_source_stock

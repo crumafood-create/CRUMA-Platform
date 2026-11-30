@@ -998,3 +998,6 @@ La regresión también comprueba que, mientras está retenido, el lote conserva 
 
 
 - CI #4426 confirmó compilación, pruebas de aplicación y Storybook. La suite SQL llegó al rallado y encontró que la prueba negativa de vencimiento restauraba el lote de recorte intermedio a +30 días, ampliando indebidamente su caducidad original de +7 antes del caso válido. La fixture vuelve a la fecha real +7; así, el rallado conserva la caducidad del recorte y la prueba de congelado alcanza el rechazo explícito. CI #4427 volverá a ejecutar el runner completo; no se aplicó ninguna migración remota.
+
+
+- CI #4427 pasó build y Storybook y ejecutó correctamente el rallado, pero falló una expectativa histórica sobre el registro puente: en la ruta directa, raw_material_lot queda en cuarentena con cantidad y valor cero; el saldo consumible vive en product_lots. La regresión ahora exige ese puente intacto y comprueba que el lote intermedio físico quede agotado con valor cero. No cambia el flujo de producción ni se aplica una migración remota. CI #4428 debe verificar la suite completa.

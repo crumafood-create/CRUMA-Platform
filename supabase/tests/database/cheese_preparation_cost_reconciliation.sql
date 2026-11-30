@@ -518,8 +518,15 @@ BEGIN
     RAISE EXCEPTION 'Grating quantities or costs did not reconcile.';
   END IF;
   IF (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0
-     OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 'depleted'
+     OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 'quarantine'
      OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0
+     OR NOT EXISTS (
+       SELECT 1 FROM public.prepared_ingredient_product_lot_migrations AS transfer
+       JOIN public.product_lots AS lot ON lot.id = transfer.product_lot_id
+       WHERE transfer.raw_material_lot_id = current_setting('test.trim_lot_id')::uuid
+         AND transfer.transfer_type = 'direct_preparation'
+         AND lot.quantity = 0 AND lot.status = 'depleted' AND lot.remaining_value = 0
+     )
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0
      OR (SELECT current_stock * average_cost FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0
      OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation' AND reference_id = v_grate.id) <> 1

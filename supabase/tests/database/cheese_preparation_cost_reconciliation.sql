@@ -189,6 +189,17 @@ VALUES (
   current_setting('test.fefo_order_id')::uuid,
   current_setting('test.grated_material_id')::uuid, 0.001, 0, 'pending'
 );
+UPDATE public.raw_materials
+SET required_storage_condition = 'refrigerated',
+    default_storage_use = 'prepared_ingredient',
+    default_inventory_location_id = current_setting('test.location_id')::uuid
+WHERE id IN (
+  current_setting('test.party_material_id')::uuid,
+  current_setting('test.traditional_material_id')::uuid,
+  current_setting('test.trim_material_id')::uuid,
+  current_setting('test.grated_material_id')::uuid
+);
+
 INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id)
 VALUES (current_setting('test.source_lot_id')::uuid, current_setting('test.source_material_id')::uuid,
   'CHEESE-SOURCE-' || left(current_setting('test.admin_id'), 8), 0.907, 20, 'available', current_setting('test.source_location_id')::uuid);

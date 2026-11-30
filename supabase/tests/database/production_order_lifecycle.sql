@@ -1561,7 +1561,7 @@ BEGIN
     WHERE id = first_reservation_id
       AND surplus_disposition = 'reuse'
       AND surplus_destination_production_order_id = dough_order_id
-      AND surplus_quantity = 0.1
+      AND surplus_quantity = 0.05
   ) OR NOT EXISTS (
     SELECT 1 FROM public.production_order_product_lot_reservations
     WHERE id = second_reservation_id

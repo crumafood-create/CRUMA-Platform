@@ -77,5 +77,16 @@ BEGIN
 END;
 $test$;
 
+DO $test$
+BEGIN
+  IF NOT has_table_privilege('authenticated', 'public.mrp_requirements', 'SELECT')
+    OR NOT has_table_privilege('authenticated', 'public.mrp_purchase_requirements', 'SELECT')
+    OR has_table_privilege('anon', 'public.mrp_requirements', 'SELECT')
+    OR has_table_privilege('anon', 'public.mrp_purchase_requirements', 'SELECT') THEN
+    RAISE EXCEPTION 'MRP views must remain read-only and available only to authenticated users';
+  END IF;
+END;
+$test$;
+
 ROLLBACK;
 

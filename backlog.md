@@ -68,7 +68,9 @@ Arquitectura revisada: [ARCHITECTURE.md](ARCHITECTURE.md), [Business Core](docs/
     - **Tercer ciclo implementado:** rutas de liberación a espera refrigerada dedicada o congelación directa; inicio desde espera, saldo en proceso, confirmación, apartado de muestras 2+3, incidencia visible al cierre y merma autorizada. CI #4323 pasó en base limpia para `8be1046e`. Pendiente aplicar la migración en desarrollo y verificar el recorrido manual antes de cerrar #8.
   - **Fuera de alcance:** control y consumo de bolsas y separadores, registrado como historia #9 pendiente en `pendientes.md`.
 
-- [ ] **#10.** Como responsable de Calidad, quiero inspeccionar y decidir la disposición de lotes congelados menores de cinco piezas, para liberar las conformes sin perder trazabilidad de merma ni excepciones de muestreo.
+## Historias completadas
+
+- [x] **#10.** Como responsable de Calidad, quiero inspeccionar y decidir la disposición de lotes congelados menores de cinco piezas, para liberar las conformes sin perder trazabilidad de merma ni excepciones de muestreo.
   - **Prioridad:** P1.
   - **Motivo:** los lotes congelados con menos de cinco piezas quedan fuera de disponibilidad y no existe una decisión de Calidad que permita disponerlos sin simular la muestra estándar.
   - **Módulo propietario:** Quality registra inspección, autorización y disposición; Inventory mantiene cantidades, custodia, disponibilidad y movimientos; Production conserva el lote de salida.
@@ -76,9 +78,7 @@ Arquitectura revisada: [ARCHITECTURE.md](ARCHITECTURE.md), [Business Core](docs/
   - **Pruebas aprobadas:** lotes menores de cinco con aceptación/rechazo/merma, verificación obligatoria de proceso y conservación al liberar, rechazo sin cambios parciales, idempotencia; escenarios 2+3, 2+7 y múltiples confirmaciones pequeñas; UI con acumulado, faltante e historial de excepción.
   - **Plan:** `plan.md`, sección “Disposición de Calidad de congelados bajo umbral”.
   - **Fuera de alcance:** cambiar el plan 2+3 de lotes que alcanzan el umbral, liberar automáticamente una excepción o resolver de forma final cantidades rechazadas sin una decisión de disposición posterior.
-
-
-## Historias completadas
+  - **Validación:** CI #4371 aprobó build, Storybook y database sobre `6e6409e4b47af9486fdec657cb13b514e8b1f12f`; PR #138 se fusionó en `main` como `c098a890b787e8ac386b0bc39f63c0350a6b5b4a` después de revisión final. El recorrido manual confirmó 3 piezas disponibles, 2 rechazadas en custodia fuera de disponibilidad y 0 de merma. Las rechazadas siguen pendientes de disposición posterior, fuera del alcance de esta historia. Evidencia en `plan.md`.
 
 - [x] **MP-02.** Como responsable de compras, quiero cambiar el proveedor de una orden borrador conservando sus renglones, para revisar y corregir sus precios antes de confirmarla.
   - **Prioridad:** P2.

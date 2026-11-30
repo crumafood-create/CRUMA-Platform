@@ -200,6 +200,21 @@ WHERE id IN (
   current_setting('test.grated_material_id')::uuid
 );
 
+-- Show the policy that the direct-availability RPC will read for each output material.
+SELECT material.internal_code, material.required_storage_condition,
+  material.default_storage_use, material.default_inventory_location_id,
+  location.location_use, location.storage_condition, location.is_active, location.deleted_at
+FROM public.raw_materials AS material
+LEFT JOIN public.inventory_locations AS location
+  ON location.id = material.default_inventory_location_id
+WHERE material.id IN (
+  current_setting('test.party_material_id')::uuid,
+  current_setting('test.traditional_material_id')::uuid,
+  current_setting('test.trim_material_id')::uuid,
+  current_setting('test.grated_material_id')::uuid
+)
+ORDER BY material.internal_code;
+
 INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id)
 VALUES (current_setting('test.source_lot_id')::uuid, current_setting('test.source_material_id')::uuid,
   'CHEESE-SOURCE-' || left(current_setting('test.admin_id'), 8), 0.907, 20, 'available', current_setting('test.source_location_id')::uuid);

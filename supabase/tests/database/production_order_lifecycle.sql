@@ -2553,7 +2553,8 @@ BEGIN
     );
   EXCEPTION WHEN check_violation THEN
     GET STACKED DIAGNOSTICS rejection_message = MESSAGE_TEXT;
-    rejected := rejection_message LIKE '%Confirma el retiro fÃ­sico del producto preparado%';
+    rejected := rejection_message LIKE 'Confirma el retiro%'
+      AND rejection_message LIKE '%del producto preparado antes de marcarlo como retirado.';
   END;
   IF NOT rejected
     OR EXISTS (SELECT 1 FROM public.production_order_product_lot_reservations

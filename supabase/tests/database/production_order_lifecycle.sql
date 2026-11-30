@@ -1,6 +1,6 @@
 BEGIN;
 
--- Actores para autorizaciÃ³n y auditorÃ­a.
+-- Actores para autorización y auditoría.
 INSERT INTO auth.users (
   id,
   aud,
@@ -453,7 +453,7 @@ BEGIN
 END;
 $test$;
 
--- Un usuario normal no puede crear Ã³rdenes.
+-- Un usuario normal no puede crear órdenes.
 SET LOCAL ROLE authenticated;
 
 SELECT set_config(
@@ -615,7 +615,7 @@ BEGIN
 END;
 $test$;
 
--- La creaciÃ³n completa es idempotente.
+-- La creación completa es idempotente.
 SELECT public.create_production_order_draft(
   'e1300000-0000-4000-8000-000000000001',
   10,
@@ -688,7 +688,7 @@ $test$;
 SELECT public.create_production_order_draft(
   'e1300000-0000-4000-8000-000000000001',
   4,
-  'Nueva fÃ³rmula',
+  'Nueva fórmula',
   'e1500000-0000-4000-8000-000000000011'
 );
 
@@ -787,7 +787,7 @@ BEGIN
           'e1500000-0000-4000-8000-000000000001'
       ),
       'cancel',
-      'CancelaciÃ³n tardÃ­a',
+      'Cancelación tardía',
       'e1500000-0000-4000-8000-000000000008'
     );
 
@@ -1427,14 +1427,14 @@ BEGIN
   ) <> 0.1 OR NOT EXISTS (
     SELECT 1 FROM public.product_lots
     WHERE id = 'e1610000-0000-4000-8000-000000000001'
-      AND quantity = 0.65 AND status = 'available'
+      AND quantity = 0.6 AND status = 'available'
   ) OR NOT EXISTS (
     SELECT 1 FROM public.product_lots
     WHERE id = 'e1610000-0000-4000-8000-000000000002'
-      AND quantity = 0.05 AND status = 'available'
+      AND quantity = 0 AND status = 'depleted'
   ) THEN
     RAISE EXCEPTION
-      'pending surplus must remain outside available mass inventory';
+      'pending surplus must not be returned to the available physical lot balance';
   END IF;
 END;
 $test$;
@@ -1472,7 +1472,7 @@ INSERT INTO public.production_order_product_lot_reservations (
 );
 SET LOCAL ROLE authenticated;
 
--- Cada sobrante recibe un Ãºnico destino: merma o la siguiente orden de la misma variedad.
+-- Cada sobrante recibe un único destino: merma o la siguiente orden de la misma variedad.
 DO $test$
 DECLARE
   party_order_id uuid;
@@ -1534,7 +1534,7 @@ BEGIN
   PERFORM public.create_production_order_draft(
     'e1300000-0000-4000-8000-000000000002',
     2,
-    'Reutilizar sobrante en masa estÃ¡ndar',
+    'Reutilizar sobrante en masa estándar',
     'e1500000-0000-4000-8000-000000000021'
   );
   SELECT production_order_id INTO dough_order_id
@@ -1638,7 +1638,7 @@ BEGIN
 END;
 $test$;
 
--- Emula la escritura atÃ³mica de Calidad despuÃ©s de una inspecciÃ³n aprobada.
+-- Emula la escritura atómica de Calidad después de una inspección aprobada.
 RESET ROLE;
 UPDATE public.production_outputs
 SET quality_status = 'released'
@@ -1977,12 +1977,12 @@ INSERT INTO public.product_lots (
 SET LOCAL ROLE authenticated;
 SELECT public.create_production_order_draft(
   'e1300000-0000-4000-8000-000000000007', 100,
-  '50 minis: 5 g jamÃ³n + 5 g queso por pieza',
+  '50 minis: 5 g jamón + 5 g queso por pieza',
   'e1500000-0000-4000-8000-000000000029'
 );
 SELECT public.create_production_order_draft(
   'e1300000-0000-4000-8000-000000000008', 50,
-  '50 tradicionales: 14 g jamÃ³n + 14 g queso por pieza',
+  '50 tradicionales: 14 g jamón + 14 g queso por pieza',
   'e1500000-0000-4000-8000-000000000030'
 );
 DO $test$
@@ -2555,7 +2555,7 @@ BEGIN
     );
   EXCEPTION WHEN check_violation THEN
     GET STACKED DIAGNOSTICS rejection_message = MESSAGE_TEXT;
-    rejected := rejection_message LIKE '%Confirma el retiro fÃƒÂ­sico del producto preparado%';
+    rejected := rejection_message LIKE '%Confirma el retiro fÃ­sico del producto preparado%';
   END;
   IF NOT rejected
     OR EXISTS (SELECT 1 FROM public.production_order_product_lot_reservations
@@ -2591,7 +2591,7 @@ BEGIN
     );
   EXCEPTION WHEN check_violation THEN
     GET STACKED DIAGNOSTICS rejection_message = MESSAGE_TEXT;
-    rejected := rejection_message LIKE '%Confirma el retiro fÃ­sico%';
+    rejected := rejection_message LIKE '%Confirma el retiro físico%';
   END;
   IF NOT rejected
     OR EXISTS (SELECT 1 FROM public.production_outputs WHERE production_order_id = order_id)
@@ -2701,7 +2701,7 @@ SELECT public.dispose_production_mass_surplus_as_waste(
    WHERE production_order_id = (SELECT production_order_id
      FROM public.production_order_lifecycle_operations
      WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048')),
-  '20 g de sobrante medido; disposiciÃ³n explÃ­cita como merma de preparaciÃ³n.'
+  '20 g de sobrante medido; disposición explícita como merma de preparación.'
 );
 DO $test$
 DECLARE
@@ -2798,4 +2798,3 @@ END;
 $test$;
 
 ROLLBACK;
-

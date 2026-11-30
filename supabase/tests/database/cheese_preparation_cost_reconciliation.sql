@@ -576,7 +576,7 @@ VALUES (
   current_setting('test.legacy_grated_lot_id')::uuid,
   current_setting('test.grated_material_id')::uuid,
   'CHEESE-LEGACY-GRATED-' || left(current_setting('test.admin_id'), 8),
-  current_date + 30, 0.237, 20, 4.7400, 'quarantine',
+  current_date + 6, 0.237, 20, 4.7400, 'quarantine',
   current_setting('test.location_id')::uuid, 'refrigerated'
 );
 INSERT INTO public.cheese_preparation_operations (
@@ -634,7 +634,7 @@ BEGIN
       PERFORM public.release_prepared_ingredient_quality_lot(
         current_setting('test.grated_inspection_id')::uuid,
         'refrigerated', v_location_id,
-        current_date + 10, 'Storage compatibility regression'
+        current_date + 5, 'Storage compatibility regression'
       );
     EXCEPTION WHEN check_violation THEN
       v_rejected := true;
@@ -655,7 +655,7 @@ END;
 $test$;
 SELECT set_config('test.grated_release_id', public.release_prepared_ingredient_quality_lot(
   current_setting('test.grated_inspection_id')::uuid, 'refrigerated',
-  current_setting('test.location_id')::uuid, current_date + 10, 'Release grated cheese'
+  current_setting('test.location_id')::uuid, current_date + 5, 'Release grated cheese'
 )::text, true);
 DO $test$
 BEGIN
@@ -792,7 +792,7 @@ BEGIN
   BEGIN
     PERFORM public.release_prepared_ingredient_quality_lot(
       current_setting('test.grated_inspection_id')::uuid, 'refrigerated',
-      current_setting('test.location_id')::uuid, current_date + 10, 'Retry the old release'
+      current_setting('test.location_id')::uuid, current_date + 5, 'Retry the old release'
     );
   EXCEPTION WHEN unique_violation THEN
     v_release_rejected := true;
@@ -950,7 +950,7 @@ BEGIN
   BEGIN
     PERFORM public.release_prepared_ingredient_quality_lot(
       current_setting('test.corrected_lot_inspection_id')::uuid, 'refrigerated',
-      current_setting('test.location_id')::uuid, current_date + 10, 'Unauthorized Quality release attempt'
+      current_setting('test.location_id')::uuid, current_date + 5, 'Unauthorized Quality release attempt'
     );
   EXCEPTION WHEN insufficient_privilege THEN
     v_rejected := true;
@@ -973,11 +973,11 @@ END;
 $test$;
 SELECT set_config('test.corrected_lot_release_id', public.release_prepared_ingredient_quality_lot(
   current_setting('test.corrected_lot_inspection_id')::uuid, 'refrigerated',
-  current_setting('test.location_id')::uuid, current_date + 10, 'Quality approved the corrected refrigerated lot'
+  current_setting('test.location_id')::uuid, current_date + 5, 'Quality approved the corrected refrigerated lot'
 )::text, true);
 SELECT set_config('test.corrected_lot_release_retry_id', public.release_prepared_ingredient_quality_lot(
   current_setting('test.corrected_lot_inspection_id')::uuid, 'refrigerated',
-  current_setting('test.location_id')::uuid, current_date + 10, 'Quality approved the corrected refrigerated lot'
+  current_setting('test.location_id')::uuid, current_date + 5, 'Quality approved the corrected refrigerated lot'
 )::text, true);
 RESET ROLE;
 DO $test$

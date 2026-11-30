@@ -1013,3 +1013,6 @@ La regresión también comprueba que, mientras está retenido, el lote conserva 
 
 
 - CI #4431 pasó la conciliación del rallado directo y alcanzó la regresión de Calidad heredada. Esa prueba crea un lote sintético para preservar el flujo histórico, pero comparaba la inspección contra el lote directo del nuevo flujo. La aserción ya apunta al ID histórico inspeccionado; las pruebas de saldo, caducidad y costo del lote directo permanecen separadas. CI #4432 debe validar ambos recorridos. No se aplicó migración remota.
+
+
+- CI #4432 validó los casos nuevos de cantidad, costo y transferencia de queso rallado, y luego aplicó correctamente la protección histórica de Calidad: el lote sintético de 30 días intentaba exceder el recorte de origen de 7 días. La fixture histórica ahora conserva una caducidad de 6 días y captura en Calidad una fecha interna de 5 días, ambas menores que la caducidad de origen; no cambia la duración acordada para la preparación real. CI #4433 debe revalidar la suite.

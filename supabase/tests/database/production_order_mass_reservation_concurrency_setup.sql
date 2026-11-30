@@ -26,12 +26,6 @@ VALUES
   ('e1810000-0000-4000-8000-000000000001', 'Kilogram', 'kg'),
   ('e1810000-0000-4000-8000-000000000002', 'Piece', 'mass-reservation-piece');
 
-INSERT INTO public.categories (id, slug, name, is_active)
-VALUES ('e1890000-0000-4000-8000-000000000001', 'mass-reservation-prepared', 'Prepared ingredients', true);
-INSERT INTO public.product_families (id, category_id, slug, name, is_active)
-VALUES ('e1890000-0000-4000-8000-000000000002', 'e1890000-0000-4000-8000-000000000001',
-  'ingredientes-preparados', 'Prepared ingredients', true);
-
 INSERT INTO public.products (id, slug, internal_code, name, status, unit_of_measure_id, category_id, family_id)
 VALUES
   (
@@ -41,8 +35,8 @@ VALUES
     'Mass Reservation Dough',
     'active',
     'e1810000-0000-4000-8000-000000000001',
-    'e1890000-0000-4000-8000-000000000001',
-    'e1890000-0000-4000-8000-000000000002'
+    (SELECT category_id FROM public.product_families WHERE slug = 'ingredientes-preparados'),
+    (SELECT id FROM public.product_families WHERE slug = 'ingredientes-preparados')
   ),
   (
     'e1820000-0000-4000-8000-000000000002',
@@ -61,8 +55,8 @@ VALUES
     'Mass Reservation Prepared Mix',
     'active',
     'e1810000-0000-4000-8000-000000000001',
-    'e1890000-0000-4000-8000-000000000001',
-    'e1890000-0000-4000-8000-000000000002'
+    (SELECT category_id FROM public.product_families WHERE slug = 'ingredientes-preparados'),
+    (SELECT id FROM public.product_families WHERE slug = 'ingredientes-preparados')
   );
 
 INSERT INTO public.raw_materials (
@@ -338,3 +332,4 @@ END;
 $test$;
 
 COMMIT;
+

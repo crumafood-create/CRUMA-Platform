@@ -1025,7 +1025,7 @@ INSERT INTO public.product_lots (
 ) SELECT
   'fa000000-0000-4000-8000-000000000021',
   output.product_id, 'PT-FG-FEFO-FIRST', output.production_order_id,
-  output.id, '2090-01-01', 3, 3, 'available'
+  output.id, '2089-12-31', 3, 3, 'available'
 FROM public.production_outputs AS output
 WHERE output.id = 'fa000000-0000-4000-8000-000000000020';
 

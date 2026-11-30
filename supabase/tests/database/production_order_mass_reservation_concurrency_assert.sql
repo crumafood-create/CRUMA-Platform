@@ -29,13 +29,22 @@ BEGIN
       AND status = 'available'
   ) THEN
     RAISE EXCEPTION
-      'concurrent reservations changed the source lot by an incorrect amount: quantity %, remaining value %, status %',
+      'concurrent reservations changed the source lot by an incorrect amount: quantity %, remaining value %, status %, reserved quantity %, reserved value %, planned quantity %',
       (SELECT quantity FROM public.product_lots
        WHERE id = 'e1880000-0000-4000-8000-000000000001'),
       (SELECT remaining_value FROM public.product_lots
        WHERE id = 'e1880000-0000-4000-8000-000000000001'),
       (SELECT status FROM public.product_lots
-       WHERE id = 'e1880000-0000-4000-8000-000000000001');
+       WHERE id = 'e1880000-0000-4000-8000-000000000001'),
+      (SELECT reserved_quantity FROM public.production_order_product_lot_reservations
+       WHERE production_order_id = order_a
+         AND product_lot_id = 'e1880000-0000-4000-8000-000000000001'),
+      (SELECT reserved_value FROM public.production_order_product_lot_reservations
+       WHERE production_order_id = order_a
+         AND product_lot_id = 'e1880000-0000-4000-8000-000000000001'),
+      (SELECT planned_quantity FROM public.production_order_items
+       WHERE production_order_id = order_a
+         AND product_id = 'e1820000-0000-4000-8000-000000000001');
   END IF;
 
   IF (

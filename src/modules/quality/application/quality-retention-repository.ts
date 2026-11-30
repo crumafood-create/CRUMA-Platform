@@ -1,10 +1,19 @@
 import type { TypedSupabaseClient } from '@/infrastructure/integrations/supabase/database.types';
 
 export type QualityRetentionDailyClose = {
+  id: string;
   close_date: string;
   closed_at: string;
   retained_sample_count: number;
   retained_quantity: number;
+  items: QualityRetentionDailyCloseItem[];
+};
+
+export type QualityRetentionDailyCloseItem = {
+  id: string;
+  product_name: string;
+  lot_number: string;
+  quantity: number;
 };
 
 export type QualityRetentionMonthlyIndicator = {
@@ -46,12 +55,52 @@ export async function closeQualityRetentionDay(
 export async function getQualityRetentionDailyCloses(
   supabase: TypedSupabaseClient,
 ): Promise<QualityRetentionDailyClose[]> {
-  const { data, error } = await retentionClient(supabase).rpc(
-    'get_quality_retention_daily_closes',
-    { p_limit: 31 },
-  );
+  const { data, error } = await supabase
+    .from('quality_retention_daily_closes')
+    .select(`
+      id,
+      close_date,
+      closed_at,
+      items:quality_retention_daily_close_items!quality_retention_daily_close_items_daily_close_id_fkey (
+        id,
+        quantity,
+        sample:product_lot_quality_samples!quality_retention_daily_close_items_sample_id_fkey (
+          lot:product_lots!product_lot_quality_samples_product_lot_id_fkey (
+            lot_number,
+            product:products!product_lots_product_id_fkey (name)
+          )
+        )
+      )
+    `)
+    .order('close_date', { ascending: false })
+    .limit(31);
   if (error) throw new Error(error.message);
-  return (data ?? []) as QualityRetentionDailyClose[];
+  return (data ?? []).map((close) => {
+    const items = (close.items ?? []).map((item) => {
+      const lot = item.sample?.lot;
+      const productName = lot?.product?.name;
+      if (!lot?.lot_number || !productName) {
+        throw new Error(`No se pudo resolver el producto y lote de la muestra del cierre ${close.close_date}.`);
+      }
+      return {
+        id: item.id,
+        product_name: productName,
+        lot_number: lot.lot_number,
+        quantity: item.quantity,
+      };
+    }).sort((left, right) =>
+      left.product_name.localeCompare(right.product_name, 'es')
+      || left.lot_number.localeCompare(right.lot_number, 'es'),
+    );
+    return {
+      id: close.id,
+      close_date: close.close_date,
+      closed_at: close.closed_at,
+      retained_sample_count: items.length,
+      retained_quantity: items.reduce((total, item) => total + item.quantity, 0),
+      items,
+    };
+  });
 }
 
 export async function getQualityRetentionMonthlyIndicator(

@@ -435,24 +435,57 @@ SELECT public.release_finished_product_quality_to_inventory(
   'Lote pesado después de incorporar sobrante'
 );
 
-SELECT public.start_production_order_with_mass_lot_reservations(
+SELECT public.start_production_order_with_measured_product_withdrawals(
   'f8000000-0000-4000-8000-000000000003',
   jsonb_build_array(jsonb_build_object(
-    'product_lot_id', (SELECT id FROM public.product_lots
-      WHERE production_output_id = 'fa000000-0000-4000-8000-000000000002'),
+    'productId', 'f4000000-0000-4000-8000-000000000002',
     'quantity', 1
   )),
   'a3000000-0000-4000-8000-000000000020'
 );
-SELECT public.start_production_order_with_mass_lot_reservations(
+SELECT public.start_production_order_with_measured_product_withdrawals(
   'f8000000-0000-4000-8000-000000000003',
   jsonb_build_array(jsonb_build_object(
-    'product_lot_id', (SELECT id FROM public.product_lots
-      WHERE production_output_id = 'fa000000-0000-4000-8000-000000000002'),
+    'productId', 'f4000000-0000-4000-8000-000000000002',
     'quantity', 1
   )),
   'a3000000-0000-4000-8000-000000000020'
 );
+SELECT public.confirm_production_order_product_lot_withdrawals(
+  'f8000000-0000-4000-8000-000000000003',
+  ARRAY(SELECT id FROM public.production_order_product_lot_reservations
+    WHERE production_order_id = 'f8000000-0000-4000-8000-000000000003'),
+  'a3000000-0000-4000-8000-000000000021'
+);
+SELECT public.confirm_production_order_product_lot_withdrawals(
+  'f8000000-0000-4000-8000-000000000003',
+  ARRAY(SELECT id FROM public.production_order_product_lot_reservations
+    WHERE production_order_id = 'f8000000-0000-4000-8000-000000000003'),
+  'a3000000-0000-4000-8000-000000000021'
+);
+
+DO $measured_mass_withdrawal_is_idempotent$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.product_lots
+    WHERE production_output_id = 'fa000000-0000-4000-8000-000000000002'
+      AND initial_quantity = 2.15 AND quantity = 1.15
+      AND status = 'available'
+  ) OR (
+    SELECT count(*) FROM public.production_order_product_lot_reservations
+    WHERE production_order_id = 'f8000000-0000-4000-8000-000000000003'
+      AND reserved_quantity = 1 AND withdrawal_status = 'withdrawn'
+      AND physically_withdrawn_at IS NOT NULL
+  ) <> 1 OR (
+    SELECT count(*) FROM public.production_order_product_lot_withdrawal_operations
+    WHERE idempotency_key = 'a3000000-0000-4000-8000-000000000021'
+      AND production_order_id = 'f8000000-0000-4000-8000-000000000003'
+  ) <> 1 THEN
+    RAISE EXCEPTION
+      'Idempotent mass reservation and physical withdrawal must reduce the released lot exactly once.';
+  END IF;
+END;
+$measured_mass_withdrawal_is_idempotent$;
 
 DO $test$
 BEGIN

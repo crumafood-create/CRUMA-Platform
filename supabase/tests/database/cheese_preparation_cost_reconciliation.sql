@@ -301,6 +301,45 @@ BEGIN
   END IF;
 END;
 $test$;
+DO $rounding_fixture_policy$
+DECLARE
+  v_output_material_id uuid;
+  v_source_condition text;
+  v_required_condition text;
+  v_storage_use text;
+  v_destination_id uuid;
+  v_location_use text;
+  v_location_condition text;
+BEGIN
+  FOR v_output_material_id IN
+    SELECT unnest(ARRAY[
+      current_setting('test.party_material_id')::uuid,
+      current_setting('test.trim_material_id')::uuid
+    ])
+  LOOP
+    SELECT source.storage_condition, material.required_storage_condition,
+           material.default_storage_use, material.default_inventory_location_id,
+           location.location_use, location.storage_condition
+    INTO v_source_condition, v_required_condition, v_storage_use,
+         v_destination_id, v_location_use, v_location_condition
+    FROM public.raw_material_lots AS source
+    JOIN public.raw_materials AS material ON material.id = v_output_material_id
+    LEFT JOIN public.inventory_locations AS location
+      ON location.id = material.default_inventory_location_id
+    WHERE source.id = current_setting('test.rounding_source_lot_id')::uuid;
+    IF v_source_condition IS DISTINCT FROM 'refrigerated'
+       OR v_required_condition IS DISTINCT FROM 'refrigerated'
+       OR v_storage_use IS DISTINCT FROM 'prepared_ingredient'
+       OR v_location_use IS DISTINCT FROM 'prepared_ingredient'
+       OR v_location_condition IS DISTINCT FROM 'refrigerated' THEN
+      RAISE EXCEPTION 'Rounding fixture storage policy mismatch for output material %: source %, required %, use %, destination %, destination use %, destination condition %.',
+        v_output_material_id, v_source_condition, v_required_condition, v_storage_use,
+        v_destination_id, v_location_use, v_location_condition;
+    END IF;
+  END LOOP;
+END;
+$rounding_fixture_policy$;
+
 SELECT set_config('test.cut_id', public.record_cheese_cut(
   current_setting('test.source_lot_id')::uuid,
   'party',
@@ -1125,44 +1164,7 @@ BEGIN
 END;
 $test$;
 
-DO $rounding_fixture_policy$
-DECLARE
-  v_output_material_id uuid;
-  v_source_condition text;
-  v_required_condition text;
-  v_storage_use text;
-  v_destination_id uuid;
-  v_location_use text;
-  v_location_condition text;
-BEGIN
-  FOR v_output_material_id IN
-    SELECT unnest(ARRAY[
-      current_setting('test.party_material_id')::uuid,
-      current_setting('test.trim_material_id')::uuid
-    ])
-  LOOP
-    SELECT source.storage_condition, material.required_storage_condition,
-           material.default_storage_use, material.default_inventory_location_id,
-           location.location_use, location.storage_condition
-    INTO v_source_condition, v_required_condition, v_storage_use,
-         v_destination_id, v_location_use, v_location_condition
-    FROM public.raw_material_lots AS source
-    JOIN public.raw_materials AS material ON material.id = v_output_material_id
-    LEFT JOIN public.inventory_locations AS location
-      ON location.id = material.default_inventory_location_id
-    WHERE source.id = current_setting('test.rounding_source_lot_id')::uuid;
-    IF v_source_condition IS DISTINCT FROM 'refrigerated'
-       OR v_required_condition IS DISTINCT FROM 'refrigerated'
-       OR v_storage_use IS DISTINCT FROM 'prepared_ingredient'
-       OR v_location_use IS DISTINCT FROM 'prepared_ingredient'
-       OR v_location_condition IS DISTINCT FROM 'refrigerated' THEN
-      RAISE EXCEPTION 'Rounding fixture storage policy mismatch for output material %: source %, required %, use %, destination %, destination use %, destination condition %.',
-        v_output_material_id, v_source_condition, v_required_condition, v_storage_use,
-        v_destination_id, v_location_use, v_location_condition;
-    END IF;
-  END LOOP;
-END;
-$rounding_fixture_policy$;
+
 
 -- At $129.03/kg, individually rounded cut partitions exceed the rounded input by $0.0001.
 INSERT INTO public.raw_material_lots (

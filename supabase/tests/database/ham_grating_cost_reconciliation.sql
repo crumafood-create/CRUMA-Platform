@@ -92,6 +92,7 @@ SELECT set_config('test.ham_grating_id', public.record_ham_grating(
   current_setting('test.ham_source_lot_id')::uuid,
   current_setting('test.ham_grated_material_id')::uuid,
   0.5000, 0.4800, 0.0200,
+  (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.ham_grating_key')::uuid,
   'Prueba aislada de rallado: 0.4800 kg aprovechables y 0.0200 kg de merma'
 )::text, true);
@@ -99,6 +100,7 @@ SELECT set_config('test.ham_grating_retry_id', public.record_ham_grating(
   current_setting('test.ham_source_lot_id')::uuid,
   current_setting('test.ham_grated_material_id')::uuid,
   0.5000, 0.4800, 0.0200,
+  (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.ham_grating_key')::uuid,
   'Prueba aislada de rallado: 0.4800 kg aprovechables y 0.0200 kg de merma'
 )::text, true);

@@ -26,10 +26,11 @@ WHERE (public.inventory_locations.location_use IS NULL
    OR (public.inventory_locations.location_use = 'prepared_ingredient'
        AND public.inventory_locations.storage_condition = 'refrigerated');
 
-DO $configure_cold_cheese_preparations$
+DO $configure_cold_preparations$
 DECLARE
   semi_location_id uuid;
   cheese_material_count integer;
+  ham_material_count integer;
 BEGIN
   SELECT id INTO semi_location_id FROM public.inventory_locations
   WHERE slug = 'REF-SEMI-01' AND is_active AND deleted_at IS NULL
@@ -37,6 +38,7 @@ BEGIN
   IF semi_location_id IS NULL THEN
     RAISE EXCEPTION 'REF-SEMI-01 must be active refrigerated semielaborado storage.';
   END IF;
+
   SELECT count(*) INTO cheese_material_count FROM public.raw_materials
   WHERE internal_code IN ('MP-QSO-RECORTE', 'MP-QSO-RALLADO');
   IF cheese_material_count NOT IN (0, 2) OR EXISTS (
@@ -52,8 +54,24 @@ BEGIN
         default_inventory_location_id = semi_location_id, updated_at = now()
     WHERE internal_code IN ('MP-QSO-RECORTE', 'MP-QSO-RALLADO');
   END IF;
+
+  SELECT count(*) INTO ham_material_count FROM public.raw_materials
+  WHERE internal_code = 'MP-JAM-RALLADO';
+  IF ham_material_count NOT IN (0, 1) OR EXISTS (
+    SELECT 1 FROM public.raw_materials AS material
+    WHERE material.internal_code = 'MP-JAM-RALLADO'
+      AND (material.prepared_product_id IS NULL OR material.unit_of_measure_id IS NULL)
+  ) THEN
+    RAISE EXCEPTION 'Grated ham must map to a prepared intermediate product.';
+  END IF;
+  IF ham_material_count = 1 THEN
+    UPDATE public.raw_materials
+    SET required_storage_condition = 'refrigerated', default_storage_use = 'prepared_ingredient',
+        default_inventory_location_id = semi_location_id, updated_at = now()
+    WHERE internal_code = 'MP-JAM-RALLADO';
+  END IF;
 END;
-$configure_cold_cheese_preparations$;
+$configure_cold_preparations$;
 
 -- Directly prepared intermediate lots are inventory, not pending Quality lots.
 CREATE OR REPLACE FUNCTION public.prepared_product_lot_has_quality_release(

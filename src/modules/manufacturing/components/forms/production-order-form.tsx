@@ -73,14 +73,17 @@ export function ProductionOrderForm({
 
         <input
           type="number"
-          step="1"
-          min="1"
+          step="0.0001"
+          min="0.0001"
           name="planned_quantity"
           required
           defaultValue={initialValues?.planned_quantity ?? 1}
           className="w-full rounded border p-3"
-          placeholder="100"
+          placeholder="100 o 0.5 kg"
         />
+        <p className="mt-1 text-sm text-gray-600">
+          Usa cantidades enteras para piezas y hasta cuatro decimales para preparar productos intermedios en kg.
+        </p>
       </div>
 
       <div>

@@ -10,6 +10,22 @@ type RawMaterialLotRow = PublicTableRow<'raw_material_lots'>;
 type StockQuantity = {
   quantity: RawMaterialLotRow['quantity'] | null;
 };
+
+export type IntermediateLotForAllocation = Readonly<{
+  id: string;
+  product_id: string;
+  lot_number: string;
+  quantity: number;
+  expiration_date: string | null;
+  remaining_value: number | null;
+}>;
+
+export type IntermediateLotAllocationPreview = Readonly<{
+  productLotId: string;
+  productId: string;
+  lotNumber: string;
+  quantity: number;
+}>;
 type ProductionOrderSelection = Pick<
   ProductionOrderRow,
   | 'id'
@@ -83,6 +99,77 @@ export function getPendingIngredientStockStatus(
     shortageQuantity,
     sufficient: shortageQuantity === 0,
   };
+}
+
+export function getIntermediateProductStockStatus(
+  requiredQuantity: number,
+  consumedQuantity: number,
+  lots: readonly { quantity: number; remaining_value: number | null }[],
+) {
+  const roundQuantity = (quantity: number) => Math.round(quantity * 10_000) / 10_000;
+  const physicalQuantity = roundQuantity(lots.reduce((total, lot) => total + lot.quantity, 0));
+  const valuedQuantity = roundQuantity(lots.reduce(
+    (total, lot) => total + (lot.remaining_value === null ? 0 : lot.quantity),
+    0,
+  ));
+  const pendingResult = getPendingIngredientStockStatus(
+    requiredQuantity,
+    consumedQuantity,
+    valuedQuantity,
+  );
+  const pending = {
+    ...pendingResult,
+    pendingQuantity: roundQuantity(pendingResult.pendingQuantity),
+    shortageQuantity: roundQuantity(pendingResult.shortageQuantity),
+  };
+
+  return {
+    ...pending,
+    physicalQuantity,
+    valuedQuantity,
+    unvaluedQuantity: roundQuantity(physicalQuantity - valuedQuantity),
+  };
+}
+
+export function allocateIntermediateLotsFefo(
+  requirements: readonly { productId: string; quantity: number }[],
+  lots: readonly IntermediateLotForAllocation[],
+): IntermediateLotAllocationPreview[] {
+  const round = (quantity: number) => Math.round(quantity * 10_000) / 10_000;
+  const compareLots = (left: IntermediateLotForAllocation, right: IntermediateLotForAllocation) => {
+    if (left.expiration_date !== right.expiration_date) {
+      if (left.expiration_date === null) return 1;
+      if (right.expiration_date === null) return -1;
+      return left.expiration_date.localeCompare(right.expiration_date);
+    }
+    return left.quantity - right.quantity
+      || left.lot_number.localeCompare(right.lot_number)
+      || left.id.localeCompare(right.id);
+  };
+
+  const allocations: IntermediateLotAllocationPreview[] = [];
+  for (const requirement of requirements) {
+    let pending = round(Math.max(requirement.quantity, 0));
+    const eligibleLots = lots
+      .filter((lot) => lot.product_id === requirement.productId
+        && lot.quantity > 0
+        && lot.remaining_value !== null)
+      .sort(compareLots);
+
+    for (const lot of eligibleLots) {
+      if (pending <= 0) break;
+      const allocated = round(Math.min(lot.quantity, pending));
+      if (allocated <= 0) continue;
+      allocations.push({
+        productLotId: lot.id,
+        productId: lot.product_id,
+        lotNumber: lot.lot_number,
+        quantity: allocated,
+      });
+      pending = round(pending - allocated);
+    }
+  }
+  return allocations;
 }
 
 export function sumAvailableStock(

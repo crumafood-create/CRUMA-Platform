@@ -7,6 +7,7 @@ import type {
 import {
   createProductionOrderDraft,
   startProductionOrderWithMassSurplusReuse,
+  confirmProductionOrderProductLotWithdrawals,
   disposeProductionMassSurplusAsWaste,
   startProductionOrderWithMassLotReservations,
   transitionProductionOrderLifecycle,
@@ -233,7 +234,7 @@ describe(
       },
     );
 
-    it('envía los lotes pesados a la RPC atómica de inicio', async () => {
+    it('solicita asignación automática de lotes por FEFO a la RPC', async () => {
       const calls: unknown[] = [];
       const client = {
         rpc: async (...args: unknown[]) => {
@@ -247,10 +248,7 @@ describe(
           client,
           {
             productionOrderId: UUIDS.order,
-            lotReservations: [
-              { productLotId: 'c1000000-0000-4000-8000-000000000001', quantity: 0.6 },
-              { productLotId: 'c1000000-0000-4000-8000-000000000002', quantity: 0.45 },
-            ],
+            lotReservations: [],
             idempotencyKey: UUIDS.idempotency,
           },
         ),
@@ -260,10 +258,7 @@ describe(
         'start_production_order_with_mass_lot_reservations',
         {
           p_production_order_id: UUIDS.order,
-          p_lot_allocations: [
-            { product_lot_id: 'c1000000-0000-4000-8000-000000000001', quantity: 0.6 },
-            { product_lot_id: 'c1000000-0000-4000-8000-000000000002', quantity: 0.45 },
-          ],
+          p_lot_allocations: [],
           p_idempotency_key: UUIDS.idempotency,
         },
       ]]);
@@ -338,6 +333,32 @@ describe('destino de sobrantes de masa', () => {
       {
         p_reservation_id: 'c1000000-0000-4000-8000-000000000002',
         p_reason: 'No reutilizable',
+      },
+    ]]);
+  });
+});
+
+describe('confirmación del retiro físico de lotes intermedios', () => {
+  it('envía todos los lotes FEFO confirmados a una RPC atómica e idempotente', async () => {
+    const calls: unknown[] = [];
+    const client = {
+      rpc: async (...args: unknown[]) => {
+        calls.push(args);
+        return { data: UUIDS.order, error: null };
+      },
+    } as unknown as TypedSupabaseClient;
+
+    await expect(confirmProductionOrderProductLotWithdrawals(client, {
+      productionOrderId: UUIDS.order,
+      reservationIds: [UUIDS.recipe],
+      idempotencyKey: UUIDS.idempotency,
+    })).resolves.toBe(UUIDS.order);
+    expect(calls).toEqual([[
+      'confirm_production_order_product_lot_withdrawals',
+      {
+        p_production_order_id: UUIDS.order,
+        p_reservation_ids: [UUIDS.recipe],
+        p_idempotency_key: UUIDS.idempotency,
       },
     ]]);
   });

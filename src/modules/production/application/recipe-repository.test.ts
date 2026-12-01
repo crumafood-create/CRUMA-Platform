@@ -7,7 +7,7 @@ import {
   assertRecipeReferencesAvailable,
 } from './recipe-repository';
 
-type TableName = 'products' | 'units_of_measure' | 'recipes' | 'raw_materials' | 'recipe_items';
+type TableName = 'products' | 'product_families' | 'units_of_measure' | 'recipes' | 'raw_materials' | 'recipe_items';
 type Result = { data: unknown; error: { message: string } | null };
 type QueryBuilder = {
   select: () => QueryBuilder;
@@ -24,7 +24,8 @@ function clientWith(fixtures: Partial<Record<TableName, Result[]>>) {
   const offsets: Partial<Record<TableName, number>> = {};
   const defaults: Record<TableName, Result> = {
     products: { data: { id: 'product-1', unit_of_measure_id: 'unit-1' }, error: null },
-    units_of_measure: { data: { id: 'unit-1' }, error: null },
+    product_families: { data: null, error: null },
+    units_of_measure: { data: { id: 'unit-1', code: 'kg' }, error: null },
     recipes: { data: { id: 'recipe-1', product_id: 'output-product', unit_of_measure_id: 'unit-1' }, error: null },
     raw_materials: { data: { id: 'material-1' }, error: null },
     recipe_items: { data: [], error: null },
@@ -103,6 +104,19 @@ describe('integridad de ingredientes de receta', () => {
     expect(calls).not.toContain('raw_material_lots');
   });
 
+  it('rechaza usar como materia prima una salida preparada que tiene producto intermedio', async () => {
+    const { client } = clientWith({
+      recipes: [{ data: { id: 'recipe-1', product_id: 'output-product' }, error: null }],
+      recipe_items: [{ data: [], error: null }],
+      raw_materials: [{ data: { id: 'material-1', prepared_product_id: 'prepared-product-1' }, error: null }],
+    });
+
+    await expect(assertRecipeItemReferencesAvailable(client, 'recipe-1', {
+      rawMaterialId: 'material-1',
+      productId: null,
+    })).rejects.toThrow('Este ingrediente preparado debe agregarse como producto intermedio.');
+  });
+
   it('permite conservar el ingrediente del renglón editado sin permitir duplicados', async () => {
     const { client } = clientWith({
       recipe_items: [{ data: [{ id: 'item-1', raw_material_id: 'material-1', product_id: null }], error: null }],
@@ -131,7 +145,7 @@ describe('integridad de ingredientes de receta', () => {
       productId: 'dough-product',
     })).resolves.toBeUndefined();
 
-    expect(calls).toEqual(['recipes', 'recipe_items', 'products', 'recipes']);
+    expect(calls).toEqual(['recipes', 'recipe_items', 'products', 'units_of_measure', 'recipes']);
   });
 
   it('rechaza que la receta use su propio producto de salida', async () => {
@@ -145,6 +159,22 @@ describe('integridad de ingredientes de receta', () => {
     })).rejects.toThrow('Una receta no puede usar su propio producto de salida como ingrediente.');
   });
 
+  it('rechaza un producto final en piezas como ingrediente intermedio aunque tenga receta', async () => {
+    const { client } = clientWith({
+      recipes: [
+        { data: { id: 'recipe-1', product_id: 'other-product' }, error: null },
+      ],
+      recipe_items: [{ data: [], error: null }],
+      products: [{ data: { id: 'finished-product', unit_of_measure_id: 'piece', family_id: null }, error: null }],
+      units_of_measure: [{ data: { id: 'piece', code: 'pza' }, error: null }],
+    });
+
+    await expect(assertRecipeItemReferencesAvailable(client, 'recipe-1', {
+      rawMaterialId: null,
+      productId: 'finished-product',
+    })).rejects.toThrow('El producto intermedio debe ser una masa en kg o un ingrediente preparado.');
+  });
+
   it('rechaza una segunda variedad de masa en la misma receta', async () => {
     const { client } = clientWith({
       recipes: [{ data: { id: 'recipe-1', product_id: 'party-product' }, error: null }],
@@ -155,6 +185,61 @@ describe('integridad de ingredientes de receta', () => {
       rawMaterialId: null,
       productId: 'dough-product',
     })).rejects.toThrow('Cada receta puede usar una sola variedad de masa.');
+  });
+
+  it('permite agregar un ingrediente preparado en piezas sin receta propia', async () => {
+    const { client, calls } = clientWith({
+      recipe_items: [{ data: [{ id: 'mass-item', raw_material_id: null, product_id: 'dough-product' }], error: null }],
+      products: [{ data: { id: 'party-pallet-product', unit_of_measure_id: 'piece', family_id: 'prepared-family' }, error: null }],
+      recipes: [
+        { data: { id: 'final-recipe', product_id: 'empanada-mini' }, error: null },
+        { data: null, error: null },
+      ],
+      product_families: [{ data: { id: 'prepared-family', slug: 'ingredientes-preparados' }, error: null }],
+    });
+
+    await expect(assertRecipeItemReferencesAvailable(client, 'final-recipe', {
+      rawMaterialId: null,
+      productId: 'party-pallet-product',
+    })).resolves.toBeUndefined();
+
+    expect(calls).toEqual(['recipes', 'recipe_items', 'products', 'product_families']);
+  });
+
+  it('permite agregar la masa después del relleno preparado', async () => {
+    const { client } = clientWith({
+      recipe_items: [{ data: [{ id: 'filling-item', raw_material_id: null, product_id: 'filling-product' }], error: null }],
+      products: [
+        { data: { id: 'dough-product', unit_of_measure_id: 'kg', family_id: null }, error: null },
+        { data: { id: 'filling-product', family_id: 'prepared-family' }, error: null },
+      ],
+      recipes: [
+        { data: { id: 'final-recipe', product_id: 'empanada-mini' }, error: null },
+        { data: { id: 'dough-recipe', unit_of_measure_id: 'kg' }, error: null },
+      ],
+      product_families: [{ data: { id: 'prepared-family', slug: 'ingredientes-preparados' }, error: null }],
+    });
+
+    await expect(assertRecipeItemReferencesAvailable(client, 'final-recipe', {
+      rawMaterialId: null,
+      productId: 'dough-product',
+    })).resolves.toBeUndefined();
+  });
+
+  it('rechaza repetir el mismo producto intermedio en dos renglones', async () => {
+    const { client } = clientWith({
+      recipe_items: [{ data: [{ id: 'filling-item', raw_material_id: null, product_id: 'filling-product' }], error: null }],
+      products: [{ data: { id: 'filling-product', unit_of_measure_id: 'kg', family_id: 'prepared-family' }, error: null }],
+      recipes: [
+        { data: { id: 'final-recipe', product_id: 'empanada-mini' }, error: null },
+        { data: { id: 'filling-recipe', unit_of_measure_id: 'kg' }, error: null },
+      ],
+    });
+
+    await expect(assertRecipeItemReferencesAvailable(client, 'final-recipe', {
+      rawMaterialId: null,
+      productId: 'filling-product',
+    })).rejects.toThrow('El producto intermedio ya pertenece a esta receta.');
   });
 
   it('rechaza un producto intermedio sin receta activa', async () => {

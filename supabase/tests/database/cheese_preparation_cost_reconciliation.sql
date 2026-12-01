@@ -1346,6 +1346,7 @@ VALUES ('raw_material', current_setting('test.source_material_id')::uuid, 'entry
   (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid),
   'purchased_lot_storage_test_seed', current_setting('test.purchased_lot_id')::uuid, 'Purchased refrigerated lots for location occupancy guard');
 -- An available purchased lot transfer preserves quantity, value and aggregate stock;
+-- the frozen test lot from the preceding guard remains in the 0.8500 kg total;
 -- an idempotent retry returns the same movement.
 SELECT set_config('test.available_transfer_id', public.transfer_raw_material_lot_location(
   current_setting('test.purchased_lot_id')::uuid,
@@ -1373,8 +1374,8 @@ BEGIN
          AND quantity = 0.5000 AND remaining_value = 10) THEN
     RAISE EXCEPTION 'Purchased-lot transfer changed its physical quantity, value, status or destination.';
   END IF;
-  IF (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 0.7500 THEN
-    RAISE EXCEPTION 'Purchased-lot transfer changed aggregate stock: expected 0.7500, got %.',
+  IF (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 0.8500 THEN
+    RAISE EXCEPTION 'Purchased-lot transfer changed aggregate stock: expected 0.8500, got %.',
       (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid);
   END IF;
   IF (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 20 THEN
@@ -1394,7 +1395,7 @@ BEGIN
   END;
   IF NOT v_rejected
      OR (SELECT inventory_location_id FROM public.raw_material_lots WHERE id = v_lot_id) <> current_setting('test.raw_alt_location_id')::uuid
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 0.7500
+     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 0.8500
      OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer') <> 3 THEN
     RAISE EXCEPTION 'An incompatible available purchased-lot transfer must reject atomically.';
   END IF;

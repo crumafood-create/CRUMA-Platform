@@ -1364,15 +1364,25 @@ DECLARE
   v_lot_id uuid := current_setting('test.purchased_lot_id')::uuid;
   v_rejected boolean := false;
 BEGIN
-  IF current_setting('test.available_transfer_id') <> current_setting('test.available_transfer_retry_id')
-     OR NOT EXISTS (SELECT 1 FROM public.raw_material_lots
+  IF current_setting('test.available_transfer_id') <> current_setting('test.available_transfer_retry_id') THEN
+    RAISE EXCEPTION 'Purchased-lot transfer retry returned a different operation.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.raw_material_lots
        WHERE id = v_lot_id AND status = 'available' AND storage_condition = 'refrigerated'
          AND inventory_location_id = current_setting('test.raw_alt_location_id')::uuid
-         AND quantity = 0.5000 AND remaining_value = 10)
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 0.7500
-     OR (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 20
-     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer') <> 3 THEN
-    RAISE EXCEPTION 'An available purchased-lot transfer must preserve lot and aggregate value and be idempotent.';
+         AND quantity = 0.5000 AND remaining_value = 10) THEN
+    RAISE EXCEPTION 'Purchased-lot transfer changed its physical quantity, value, status or destination.';
+  END IF;
+  IF (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 0.7500 THEN
+    RAISE EXCEPTION 'Purchased-lot transfer changed aggregate stock: expected 0.7500, got %.',
+      (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid);
+  END IF;
+  IF (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 20 THEN
+    RAISE EXCEPTION 'Purchased-lot transfer changed aggregate average cost.';
+  END IF;
+  IF (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer') <> 3 THEN
+    RAISE EXCEPTION 'Purchased-lot transfer duplicated or omitted transfer movements: expected 3, got %.',
+      (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer');
   END IF;
   BEGIN
     PERFORM public.transfer_raw_material_lot_location(

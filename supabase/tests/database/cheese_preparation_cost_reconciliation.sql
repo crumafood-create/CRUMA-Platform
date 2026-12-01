@@ -840,25 +840,7 @@ BEGIN
 
 END;
 $test$;
--- The synthetic open order is needed only for the held-lot FEFO rejection below.
--- Create it after the historical Quality release and storage correction complete.
-RESET ROLE;
-INSERT INTO public.production_orders (
-  id, production_number, recipe_id, production_status, planned_quantity, produced_quantity
-)
-VALUES (
-  current_setting('test.fefo_order_id')::uuid,
-  'CHEESE-RETENTION-' || left(current_setting('test.admin_id'), 8),
-  current_setting('test.fefo_recipe_id')::uuid, 'released', 1, 0
-);
-INSERT INTO public.production_order_items (
-  id, production_order_id, raw_material_id, planned_quantity, consumed_quantity, status
-)
-VALUES (
-  current_setting('test.fefo_item_id')::uuid,
-  current_setting('test.fefo_order_id')::uuid,
-  current_setting('test.grated_material_id')::uuid, 0.001, 0, 'pending'
-);
+-- The synthetic open order is created below, immediately before FEFO rejection.
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', current_setting('test.admin_id'), true);
 DO $test$
@@ -888,6 +870,14 @@ BEGIN
   END IF;
 END;
 $test$;
+-- The open order exists only to prove FEFO rejects this held raw-lot fixture.
+-- Remove it before the separate reinspection and product-lot quality release.
+RESET ROLE;
+DELETE FROM public.production_order_items
+WHERE id = current_setting('test.fefo_item_id')::uuid;
+DELETE FROM public.production_orders
+WHERE id = current_setting('test.fefo_order_id')::uuid;
+SET LOCAL ROLE authenticated;
 -- An administrator may move a held lot only between explicitly compatible
 -- prepared-ingredient locations; the move preserves its hold and inventory value.
 SELECT set_config('test.held_transfer_id', public.transfer_raw_material_lot_location(
@@ -1044,15 +1034,29 @@ BEGIN
      OR NOT EXISTS (
       SELECT 1 FROM public.raw_material_lots AS lot
       WHERE lot.id = current_setting('test.legacy_grated_lot_id')::uuid
-        AND lot.status = 'available' AND lot.quantity = 0.237
-        AND lot.remaining_value = current_setting('test.grated_output_cost')::numeric
+        AND lot.status = 'available' AND lot.quantity = 0
+        AND lot.remaining_value = 0
         AND lot.storage_condition = 'refrigerated'
         AND lot.inventory_location_id = current_setting('test.location_id')::uuid
     )
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0.237
+     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0
+     OR NOT EXISTS (
+       SELECT 1
+       FROM public.prepared_ingredient_product_lot_migrations AS transfer
+       JOIN public.product_lots AS product_lot ON product_lot.id = transfer.product_lot_id
+       WHERE transfer.raw_material_lot_id = current_setting('test.legacy_grated_lot_id')::uuid
+         AND transfer.quality_release_decision_id = current_setting('test.corrected_lot_release_id')::uuid
+         AND transfer.transfer_type = 'quality_release'
+         AND transfer.transferred_quantity = 0.237
+         AND transfer.transferred_value = current_setting('test.grated_output_cost')::numeric
+         AND product_lot.status = 'available' AND product_lot.quantity = 0.237
+         AND product_lot.remaining_value = current_setting('test.grated_output_cost')::numeric
+         AND product_lot.expiration_date = current_date + 5
+         AND product_lot.inventory_location_id = current_setting('test.location_id')::uuid
+     )
      OR (SELECT count(*) FROM public.inventory_movements
          WHERE reference_type = 'prepared_ingredient_quality_release'
-           AND reference_id IN (current_setting('test.grated_release_id')::uuid, current_setting('test.corrected_lot_release_id')::uuid)) <> 2
+           AND reference_id IN (current_setting('test.grated_release_id')::uuid, current_setting('test.corrected_lot_release_id')::uuid)) <> 1
      OR (SELECT count(*) FROM public.quality_release_decisions
          WHERE id = current_setting('test.corrected_lot_release_id')::uuid
            AND inspection_id = current_setting('test.corrected_lot_inspection_id')::uuid
@@ -1063,7 +1067,7 @@ BEGIN
      OR (SELECT count(*) FROM public.inventory_movements
          WHERE reference_type = 'prepared_ingredient_storage_correction'
            AND reference_id = current_setting('test.legacy_grated_lot_id')::uuid) <> 1 THEN
-    RAISE EXCEPTION 'The corrected lot must require a separate Quality release and return to available stock exactly once.';
+    RAISE EXCEPTION 'The corrected lot must require a separate Quality release and transfer its quantity/value into product inventory exactly once.';
   END IF;
 END;
 $test$;

@@ -1039,3 +1039,6 @@ Filling-cycle CI #4440 validated the isolated legacy correction fixture. A secon
 
 
 Filling-cycle CI #4441 confirmed that replaying the legacy release after the synthetic storage-correction reset is rejected by the unique inspection-decision constraint before a second release is created. The regression asserts that unique violation and confirms the historical release movement count remains zero after fixture reset. No remote migration was applied.
+
+
+Filling-cycle CI #4442 showed that the FEFO-only temporary open order also blocked the later, separate corrected-lot release. The fixture now removes that order immediately after its held-lot rejection check. The final corrected release assertion follows the current source of truth: raw bridge and raw-material aggregate are zero; one released product lot holds the full quantity and value, with one release movement and idempotent retry. No remote migration was applied.

@@ -326,7 +326,7 @@ BEGIN
     JOIN public.raw_materials AS material ON material.id = v_output_material_id
     LEFT JOIN public.inventory_locations AS location
       ON location.id = material.default_inventory_location_id
-    WHERE source.id = current_setting('test.rounding_source_lot_id')::uuid;
+    WHERE source.id = current_setting('test.source_lot_id')::uuid;
     IF v_source_condition IS DISTINCT FROM 'refrigerated'
        OR v_required_condition IS DISTINCT FROM 'refrigerated'
        OR v_storage_use IS DISTINCT FROM 'prepared_ingredient'

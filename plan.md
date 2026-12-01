@@ -1030,3 +1030,6 @@ Filling-cycle CI diagnostic: CI #4437 reached the legacy prepared-ingredient qua
 
 
 Filling-cycle CI #4438 diagnosis: the legacy Quality-release guard rejected the bridge because it expected the transferred value to remain on the raw-material bridge. The release trigger correctly zeroes that bridge value after the cost is transferred to the prepared product lot. The migration and SQL assertion now require a zero-value bridge, preventing duplicate value. Temporary diagnostic NOTICE removed. No remote migration was applied.
+
+
+Filling-cycle CI #4439 progressed beyond the Quality-release transfer. The later storage-correction regression was incorrectly treating the newly migrated product lot as an available raw-material lot. Its fixture now separately reconstructs the original legacy raw-lot representation after verifying the product-lot transfer, so both behaviors remain tested without a mixed or double-counted fixture. No remote migration was applied.

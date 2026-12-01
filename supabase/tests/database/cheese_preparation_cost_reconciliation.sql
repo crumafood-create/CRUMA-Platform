@@ -674,13 +674,35 @@ BEGIN
   END IF;
 END;
 $test$;
--- Recreate the already-released legacy lot that was stored dry before the
--- prepared-ingredient storage policy existed.
-ALTER TABLE public.raw_material_lots DISABLE TRIGGER raw_material_lots_guard_prepared_storage_compatibility;
+-- The release assertion above covers today's transfer into product_lots.
+-- Rebuild the pre-migration raw-lot representation to independently exercise
+-- the legacy storage-correction RPC against the state it owns.
+SELECT set_config('test.legacy_released_product_lot_id', (
+  SELECT product_lot_id::text FROM public.prepared_ingredient_product_lot_migrations
+  WHERE raw_material_lot_id = current_setting('test.legacy_grated_lot_id')::uuid
+), true);
+RESET ROLE;
+DELETE FROM public.inventory_movements
+WHERE reference_type = 'prepared_ingredient_quality_release'
+  AND reference_id = current_setting('test.grated_release_id')::uuid;
+DELETE FROM public.prepared_ingredient_product_lot_migrations
+WHERE raw_material_lot_id = current_setting('test.legacy_grated_lot_id')::uuid;
+ALTER TABLE public.product_lots DISABLE TRIGGER USER;
+DELETE FROM public.product_lots
+WHERE id = current_setting('test.legacy_released_product_lot_id')::uuid;
+ALTER TABLE public.product_lots ENABLE TRIGGER USER;
+ALTER TABLE public.raw_material_lots DISABLE TRIGGER USER;
 UPDATE public.raw_material_lots
-SET storage_condition = 'dry', inventory_location_id = current_setting('test.dry_location_id')::uuid
+SET status = 'available', storage_condition = 'dry',
+    inventory_location_id = current_setting('test.dry_location_id')::uuid,
+    expiration_date = current_date + 6, quantity = 0.237,
+    remaining_value = current_setting('test.grated_output_cost')::numeric
 WHERE id = current_setting('test.legacy_grated_lot_id')::uuid;
-ALTER TABLE public.raw_material_lots ENABLE TRIGGER raw_material_lots_guard_prepared_storage_compatibility;
+ALTER TABLE public.raw_material_lots ENABLE TRIGGER USER;
+UPDATE public.raw_materials
+SET current_stock = 0.237,
+    average_cost = round(current_setting('test.grated_output_cost')::numeric / 0.237, 4)
+WHERE id = current_setting('test.grated_material_id')::uuid;
 -- The correction RPC must reject an incompatible configured destination and
 -- an unauthorized actor before changing the lot or aggregate stock.
 RESET ROLE;

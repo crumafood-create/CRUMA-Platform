@@ -264,6 +264,13 @@ BEGIN
   SELECT operation.output_lot_id, operation.secondary_lot_id
   INTO stick_lot_id, trim_lot_id
   FROM public.cheese_preparation_operations AS operation WHERE operation.id = operation_id;
+  RAISE NOTICE 'before direct transfer: output %, source %, condition %.',
+    stick_lot_id,
+    (SELECT operation.source_lot_id FROM public.cheese_preparation_operations AS operation WHERE operation.output_lot_id = stick_lot_id),
+    (SELECT lot.storage_condition
+     FROM public.cheese_preparation_operations AS operation
+     JOIN public.raw_material_lots AS lot ON lot.id = operation.source_lot_id
+     WHERE operation.output_lot_id = stick_lot_id);
   PERFORM public.make_prepared_product_lot_available_directly(stick_lot_id, p_expiration_date);
   IF trim_lot_id IS NOT NULL THEN
     PERFORM public.make_prepared_product_lot_available_directly(trim_lot_id, p_expiration_date);

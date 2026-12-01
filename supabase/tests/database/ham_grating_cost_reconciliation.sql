@@ -3,6 +3,7 @@ BEGIN;
 SELECT set_config('test.ham_admin_id', gen_random_uuid()::text, true);
 SELECT set_config('test.ham_source_material_id', gen_random_uuid()::text, true);
 SELECT set_config('test.ham_grated_material_id', gen_random_uuid()::text, true);
+SELECT set_config('test.ham_prepared_product_id', gen_random_uuid()::text, true);
 SELECT set_config('test.ham_location_id', gen_random_uuid()::text, true);
 SELECT set_config('test.ham_source_location_id', gen_random_uuid()::text, true);
 SELECT set_config('test.ham_source_lot_id', gen_random_uuid()::text, true);
@@ -31,6 +32,22 @@ VALUES
    'Jamón de prueba', 'MP-JAMON', (SELECT id FROM public.units_of_measure WHERE code = 'kg'), 0.5000, 80, 80),
   (current_setting('test.ham_grated_material_id')::uuid, 'ham-grated-' || left(current_setting('test.ham_admin_id'), 8),
    'Jamón rallado de prueba', 'MP-JAM-RALLADO', (SELECT id FROM public.units_of_measure WHERE code = 'kg'), 0, 0, 0);
+
+INSERT INTO public.products (
+  id, category_id, family_id, unit_of_measure_id, slug, internal_code,
+  name, status, is_active, min_stock
+)
+SELECT current_setting('test.ham_prepared_product_id')::uuid, family.category_id, family.id,
+  material.unit_of_measure_id,
+  'ham-grated-prepared-' || left(current_setting('test.ham_admin_id'), 8),
+  'HAM-GRATED-PREP-' || left(current_setting('test.ham_admin_id'), 8),
+  material.name, 'active', true, 0
+FROM public.raw_materials AS material
+JOIN public.product_families AS family ON family.slug = 'ingredientes-preparados'
+WHERE material.id = current_setting('test.ham_grated_material_id')::uuid;
+UPDATE public.raw_materials
+SET prepared_product_id = current_setting('test.ham_prepared_product_id')::uuid
+WHERE id = current_setting('test.ham_grated_material_id')::uuid;
 
 INSERT INTO public.inventory_locations (id, slug, name, location_use, storage_condition)
 VALUES
@@ -125,20 +142,7 @@ SELECT set_config('test.ham_inspection_id', public.record_prepared_ingredient_qu
   '[{"criterion":"Appearance","expected_value":"Suitable","actual_value":"Suitable","passed":true}]'::jsonb,
   '[]'::jsonb
 )::text, true);
-SELECT set_config('test.ham_release_id', public.release_prepared_ingredient_quality_lot(
-  current_setting('test.ham_inspection_id')::uuid,
-  'refrigerated',
-  current_setting('test.ham_location_id')::uuid,
-  current_date + 7,
-  'Internal date assigned by Quality'
-)::text, true);
-SELECT set_config('test.ham_release_retry_id', public.release_prepared_ingredient_quality_lot(
-  current_setting('test.ham_inspection_id')::uuid,
-  'refrigerated',
-  current_setting('test.ham_location_id')::uuid,
-  current_date + 7,
-  'Internal date assigned by Quality'
-)::text, true);
+
 RESET ROLE;
 
 DO $test$
@@ -180,22 +184,33 @@ BEGIN
   END IF;
 
   IF v_operation.source_cost <> v_operation.output_cost + v_operation.waste_cost + v_operation.unexplained_cost
-     OR (SELECT quantity FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> 0.4800
-     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> 38.4000
-     OR current_setting('test.ham_release_id')::uuid <> current_setting('test.ham_release_retry_id')::uuid
-     OR current_setting('test.ham_release_id')::uuid NOT IN (
-       SELECT id FROM public.quality_release_decisions WHERE inspection_id = current_setting('test.ham_inspection_id')::uuid
-     )
-     OR (SELECT status FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> 'available'
-     OR (SELECT storage_condition FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> 'refrigerated'
+     OR (SELECT quantity FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> 0
+     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> 0
+     OR (SELECT status FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> 'quarantine'
      OR (SELECT expiration_date FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> current_date + 7
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.ham_grated_material_id')::uuid) <> 0.4800
-     OR (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.ham_grated_material_id')::uuid) <> 80.0000
-     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> 38.4000
+     OR (SELECT inventory_location_id FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> current_setting('test.ham_location_id')::uuid
+     OR NOT EXISTS (
+       SELECT 1 FROM public.prepared_ingredient_product_lot_migrations AS transfer
+       JOIN public.product_lots AS product_lot ON product_lot.id = transfer.product_lot_id
+       WHERE transfer.raw_material_lot_id = v_operation.output_lot_id
+         AND transfer.transfer_type = 'direct_preparation'
+         AND transfer.transferred_quantity = 0.4800 AND transfer.transferred_value = 38.4000
+         AND transfer.quality_release_decision_id IS NULL
+         AND product_lot.product_id = current_setting('test.ham_prepared_product_id')::uuid
+         AND product_lot.status = 'available' AND product_lot.quantity = 0.4800
+         AND product_lot.remaining_value = 38.4000
+         AND product_lot.expiration_date = current_date + 7
+         AND product_lot.inventory_location_id = current_setting('test.ham_location_id')::uuid
+     )
      OR (SELECT count(*) FROM public.inventory_movements
-         WHERE reference_type = 'prepared_ingredient_quality_release' AND reference_id = current_setting('test.ham_release_id')::uuid) <> 1
-     OR (SELECT count(*) FROM public.quality_release_decisions WHERE inspection_id = current_setting('test.ham_inspection_id')::uuid) <> 1 THEN
-    RAISE EXCEPTION 'Ham grating Quality release or cost allocation is inconsistent.';
+         WHERE reference_type = 'prepared_ingredient_direct_preparation'
+           AND reference_id = (SELECT transfer.id FROM public.prepared_ingredient_product_lot_migrations AS transfer
+             WHERE transfer.raw_material_lot_id = v_operation.output_lot_id)) <> 1
+     OR EXISTS (SELECT 1 FROM public.quality_inspections
+       WHERE subject_type = 'raw_material_lot' AND raw_material_lot_id = v_operation.output_lot_id)
+     OR EXISTS (SELECT 1 FROM public.quality_release_decisions
+       WHERE raw_material_lot_id = v_operation.output_lot_id) THEN
+    RAISE EXCEPTION 'Ham grating must preserve cost and immediately create one refrigerated intermediate lot without a Quality inspection.';
   END IF;
 END;
 $test$;

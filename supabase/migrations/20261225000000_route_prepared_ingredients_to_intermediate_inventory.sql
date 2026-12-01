@@ -112,7 +112,6 @@ AS $function$
 DECLARE
   raw_lot public.raw_material_lots%ROWTYPE;
   material public.raw_materials%ROWTYPE;
-  source_lot public.raw_material_lots%ROWTYPE;
   storage_location public.inventory_locations%ROWTYPE;
   operation public.cheese_preparation_operations%ROWTYPE;
   prepared_product public.products%ROWTYPE;
@@ -172,7 +171,6 @@ BEGIN
     ))
   ) THEN RAISE EXCEPTION 'Prepared output does not match a recorded preparation operation.' USING ERRCODE = '23514'; END IF;
 
-  SELECT * INTO source_lot FROM public.raw_material_lots WHERE id = operation.source_lot_id;
   expected_expiration := CASE
     WHEN operation.operation_type = 'grate' AND material.internal_code = 'MP-QSO-RALLADO'
       THEN p_source_expiration_date
@@ -256,8 +254,12 @@ DECLARE
   operation_id uuid;
   stick_lot_id uuid;
   trim_lot_id uuid;
+  source_condition text;
+  source_expiration_date date;
 BEGIN
-  SELECT * INTO source_lot FROM public.raw_material_lots WHERE id = p_source_lot_id FOR UPDATE;
+  SELECT lot.storage_condition, lot.expiration_date
+  INTO source_condition, source_expiration_date
+  FROM public.raw_material_lots AS lot WHERE lot.id = p_source_lot_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Cheese source lot is unavailable.' USING ERRCODE = '23514'; END IF;
   operation_id := public.record_cheese_cut(
     p_source_lot_id, p_stick_presentation, p_stick_material_id, p_trim_material_id,
@@ -268,11 +270,11 @@ BEGIN
   INTO stick_lot_id, trim_lot_id
   FROM public.cheese_preparation_operations AS operation WHERE operation.id = operation_id;
   PERFORM public.make_prepared_product_lot_available_directly(
-    stick_lot_id, p_expiration_date, source_lot.storage_condition, source_lot.expiration_date
+    stick_lot_id, p_expiration_date, source_condition, source_expiration_date
   );
   IF trim_lot_id IS NOT NULL THEN
     PERFORM public.make_prepared_product_lot_available_directly(
-      trim_lot_id, p_expiration_date, source_lot.storage_condition, source_lot.expiration_date
+      trim_lot_id, p_expiration_date, source_condition, source_expiration_date
     );
   END IF;
   RETURN operation_id;
@@ -458,6 +460,9 @@ $function$;
 REVOKE ALL ON FUNCTION public.record_cheese_grating(uuid, uuid, numeric, numeric, numeric, date, uuid, text)
   FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.record_cheese_grating(uuid, uuid, numeric, numeric, numeric, date, uuid, text) TO authenticated;
+
+-- Remove the obsolete internal overload so generated PostgREST types stay canonical.
+DROP FUNCTION public.make_prepared_product_lot_available_directly(uuid, date);
 
 -- A prepared intermediate may be dry or refrigerated, matching its source;
 -- frozen storage remains reserved for finished products.

@@ -239,6 +239,7 @@ BEGIN
       current_setting('test.ham_frozen_lot_id')::uuid,
       current_setting('test.ham_grated_material_id')::uuid,
       0.1000, 0.0900, 0.0100,
+      (timezone('America/Mexico_City', statement_timestamp())::date + 7),
       current_setting('test.ham_frozen_grating_key')::uuid,
       'Reject frozen ham without approved thawing procedure'
     );

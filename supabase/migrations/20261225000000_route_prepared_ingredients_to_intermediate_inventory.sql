@@ -463,6 +463,46 @@ REVOKE ALL ON FUNCTION public.record_cheese_grating(uuid, uuid, numeric, numeric
   FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.record_cheese_grating(uuid, uuid, numeric, numeric, numeric, date, uuid, text) TO authenticated;
 
+-- Preserve the source material's configured condition and expiration before
+-- the legacy ham RPC consumes the raw lot and clears its physical bridge.
+CREATE OR REPLACE FUNCTION public.record_ham_grating(
+  p_source_lot_id uuid,
+  p_grated_material_id uuid,
+  p_source_quantity_kg numeric,
+  p_grated_weight_kg numeric,
+  p_waste_weight_kg numeric,
+  p_expiration_date date,
+  p_idempotency_key uuid,
+  p_reason text
+) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $function$
+DECLARE
+  source_condition text;
+  source_expiration_date date;
+  operation_id uuid;
+  output_lot_id uuid;
+BEGIN
+  SELECT material.required_storage_condition, lot.expiration_date
+  INTO source_condition, source_expiration_date
+  FROM public.raw_material_lots AS lot
+  JOIN public.raw_materials AS material ON material.id = lot.raw_material_id
+  WHERE lot.id = p_source_lot_id FOR UPDATE OF lot, material;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Ham source lot was not found.' USING ERRCODE = 'P0002'; END IF;
+  operation_id := public.record_ham_grating(
+    p_source_lot_id, p_grated_material_id, p_source_quantity_kg,
+    p_grated_weight_kg, p_waste_weight_kg, p_idempotency_key, p_reason
+  );
+  SELECT operation.output_lot_id INTO output_lot_id
+  FROM public.cheese_preparation_operations AS operation WHERE operation.id = operation_id;
+  IF output_lot_id IS NULL THEN RAISE EXCEPTION 'Ham grating did not create an output lot.' USING ERRCODE = '23514'; END IF;
+  PERFORM public.make_prepared_product_lot_available_directly(
+    output_lot_id, p_expiration_date, source_condition, source_expiration_date
+  );
+  RETURN operation_id;
+END;
+$function$;
+
 -- Remove the obsolete internal overload so generated PostgREST types stay canonical.
 DROP FUNCTION public.make_prepared_product_lot_available_directly(uuid, date);
 

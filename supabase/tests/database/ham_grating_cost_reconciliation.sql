@@ -135,13 +135,6 @@ SELECT set_config('test.ham_pending_movement_count', (
   WHERE reference_type = 'ingredient_preparation'
     AND reference_id = current_setting('test.ham_grating_id')::uuid
 ), true);
-SELECT set_config('test.ham_inspection_id', public.record_prepared_ingredient_quality_inspection(
-  (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.ham_grating_id')::uuid),
-  0.0500,
-  'Prepared ham grating Quality check',
-  '[{"criterion":"Appearance","expected_value":"Suitable","actual_value":"Suitable","passed":true}]'::jsonb,
-  '[]'::jsonb
-)::text, true);
 
 RESET ROLE;
 

@@ -101,7 +101,9 @@ GRANT EXECUTE ON FUNCTION public.prepared_product_lot_has_quality_release(uuid, 
 
 CREATE OR REPLACE FUNCTION public.make_prepared_product_lot_available_directly(
   p_raw_material_lot_id uuid,
-  p_expiration_date date
+  p_expiration_date date,
+  p_source_storage_condition text,
+  p_source_expiration_date date
 ) RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -173,18 +175,14 @@ BEGIN
   SELECT * INTO source_lot FROM public.raw_material_lots WHERE id = operation.source_lot_id;
   expected_expiration := CASE
     WHEN operation.operation_type = 'grate' AND material.internal_code = 'MP-QSO-RALLADO'
-      THEN source_lot.expiration_date
+      THEN p_source_expiration_date
     ELSE timezone('America/Mexico_City', statement_timestamp())::date + 7
   END;
   IF p_expiration_date IS NULL OR p_expiration_date IS DISTINCT FROM expected_expiration
      OR expected_expiration < current_date THEN
     RAISE EXCEPTION 'La caducidad debe ser de siete días desde la preparación y no puede extender la del recorte.' USING ERRCODE = '22023';
   END IF;
-  RAISE NOTICE 'prepared output debug: raw lot %, operation %, source lot %, source condition %, material %, required %, use %, destination %.',
-    raw_lot.id, operation.id, operation.source_lot_id, source_lot.storage_condition,
-    material.internal_code, material.required_storage_condition,
-    material.default_storage_use, material.default_inventory_location_id;
-  source_condition := source_lot.storage_condition;
+  source_condition := p_source_storage_condition;
   IF source_condition NOT IN ('dry', 'refrigerated')
      OR material.required_storage_condition IS DISTINCT FROM source_condition
      OR material.default_storage_use IS DISTINCT FROM 'prepared_ingredient'
@@ -201,7 +199,7 @@ BEGIN
   SELECT * INTO prepared_product FROM public.products
   WHERE id = material.prepared_product_id AND is_active AND deleted_at IS NULL FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Prepared ingredient product is unavailable.' USING ERRCODE = '23514'; END IF;
-  source_expiration_date := source_lot.expiration_date;
+  source_expiration_date := p_source_expiration_date;
   IF source_expiration_date IS NOT NULL AND p_expiration_date > source_expiration_date THEN
     RAISE EXCEPTION 'La caducidad de la preparación no puede ser igual o posterior a la del lote de origen.' USING ERRCODE = '23514';
   END IF;
@@ -241,7 +239,7 @@ BEGIN
   RETURN v_product_lot_id;
 END;
 $function$;
-REVOKE ALL ON FUNCTION public.make_prepared_product_lot_available_directly(uuid, date) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.make_prepared_product_lot_available_directly(uuid, date, text, date) FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.record_cheese_cut(
   p_source_lot_id uuid, p_stick_presentation text, p_stick_material_id uuid,
@@ -252,10 +250,13 @@ CREATE OR REPLACE FUNCTION public.record_cheese_cut(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $function$
 DECLARE
+  source_lot public.raw_material_lots%ROWTYPE;
   operation_id uuid;
   stick_lot_id uuid;
   trim_lot_id uuid;
 BEGIN
+  SELECT * INTO source_lot FROM public.raw_material_lots WHERE id = p_source_lot_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Cheese source lot is unavailable.' USING ERRCODE = '23514'; END IF;
   operation_id := public.record_cheese_cut(
     p_source_lot_id, p_stick_presentation, p_stick_material_id, p_trim_material_id,
     p_source_quantity_kg, p_piece_count, p_stick_weight_kg, p_trim_weight_kg,
@@ -264,16 +265,13 @@ BEGIN
   SELECT operation.output_lot_id, operation.secondary_lot_id
   INTO stick_lot_id, trim_lot_id
   FROM public.cheese_preparation_operations AS operation WHERE operation.id = operation_id;
-  RAISE NOTICE 'before direct transfer: output %, source %, condition %.',
-    stick_lot_id,
-    (SELECT operation.source_lot_id FROM public.cheese_preparation_operations AS operation WHERE operation.output_lot_id = stick_lot_id),
-    (SELECT lot.storage_condition
-     FROM public.cheese_preparation_operations AS operation
-     JOIN public.raw_material_lots AS lot ON lot.id = operation.source_lot_id
-     WHERE operation.output_lot_id = stick_lot_id);
-  PERFORM public.make_prepared_product_lot_available_directly(stick_lot_id, p_expiration_date);
+  PERFORM public.make_prepared_product_lot_available_directly(
+    stick_lot_id, p_expiration_date, source_lot.storage_condition, source_lot.expiration_date
+  );
   IF trim_lot_id IS NOT NULL THEN
-    PERFORM public.make_prepared_product_lot_available_directly(trim_lot_id, p_expiration_date);
+    PERFORM public.make_prepared_product_lot_available_directly(
+      trim_lot_id, p_expiration_date, source_lot.storage_condition, source_lot.expiration_date
+    );
   END IF;
   RETURN operation_id;
 END;
@@ -449,7 +447,9 @@ BEGIN
   VALUES (target_material.id, 'CHEESE-GRATED-' || replace(op_id::text, '-', ''), NULL,
     p_grated_weight_kg, output_unit_cost, output_cost, 'quarantine') RETURNING id INTO v_output_lot_id;
   UPDATE public.cheese_preparation_operations SET output_lot_id = v_output_lot_id WHERE id = op_id;
-  PERFORM public.make_prepared_product_lot_available_directly(v_output_lot_id, output_expiration_date);
+  PERFORM public.make_prepared_product_lot_available_directly(
+    v_output_lot_id, output_expiration_date, source_lot.storage_condition, output_expiration_date
+  );
   RETURN op_id;
 END;
 $function$;

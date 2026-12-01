@@ -1042,3 +1042,6 @@ Filling-cycle CI #4441 confirmed that replaying the legacy release after the syn
 
 
 Filling-cycle CI #4442 showed that the FEFO-only temporary open order also blocked the later, separate corrected-lot release. The fixture now removes that order immediately after its held-lot rejection check. The final corrected release assertion follows the current source of truth: raw bridge and raw-material aggregate are zero; one released product lot holds the full quantity and value, with one release movement and idempotent retry. No remote migration was applied.
+
+
+Filling-cycle CI #4443 exposed that moving FEFO fixture cleanup also removed its setup. Restored the temporary open order immediately before its FEFO rejection assertion; cleanup remains immediately after that assertion so it cannot block the subsequent corrected-lot Quality release. No remote migration was applied.

@@ -840,7 +840,25 @@ BEGIN
 
 END;
 $test$;
--- The synthetic open order is created below, immediately before FEFO rejection.
+-- The synthetic open order is needed only for the held-lot FEFO rejection.
+-- Create it immediately before that check and remove it immediately after.
+RESET ROLE;
+INSERT INTO public.production_orders (
+  id, production_number, recipe_id, production_status, planned_quantity, produced_quantity
+)
+VALUES (
+  current_setting('test.fefo_order_id')::uuid,
+  'CHEESE-RETENTION-' || left(current_setting('test.admin_id'), 8),
+  current_setting('test.fefo_recipe_id')::uuid, 'released', 1, 0
+);
+INSERT INTO public.production_order_items (
+  id, production_order_id, raw_material_id, planned_quantity, consumed_quantity, status
+)
+VALUES (
+  current_setting('test.fefo_item_id')::uuid,
+  current_setting('test.fefo_order_id')::uuid,
+  current_setting('test.grated_material_id')::uuid, 0.001, 0, 'pending'
+);
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', current_setting('test.admin_id'), true);
 DO $test$

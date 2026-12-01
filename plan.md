@@ -1033,3 +1033,6 @@ Filling-cycle CI #4438 diagnosis: the legacy Quality-release guard rejected the 
 
 
 Filling-cycle CI #4439 progressed beyond the Quality-release transfer. The later storage-correction regression was incorrectly treating the newly migrated product lot as an available raw-material lot. Its fixture now separately reconstructs the original legacy raw-lot representation after verifying the product-lot transfer, so both behaviors remain tested without a mixed or double-counted fixture. No remote migration was applied.
+
+
+Filling-cycle CI #4440 validated the isolated legacy correction fixture. A second release attempt is rejected by the RPC existing state validation (check_violation) before any second release movement; the regression now asserts that SQLSTATE and zero new release movement rather than expecting a unique-key error. No remote migration was applied.

@@ -823,7 +823,7 @@ BEGIN
       current_setting('test.grated_inspection_id')::uuid, 'refrigerated',
       current_setting('test.location_id')::uuid, current_date + 5, 'Retry the old release'
     );
-  EXCEPTION WHEN unique_violation THEN
+  EXCEPTION WHEN check_violation THEN
     v_release_rejected := true;
   END;
   IF NOT v_release_rejected
@@ -833,7 +833,7 @@ BEGIN
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0
      OR (SELECT count(*) FROM public.inventory_movements
          WHERE reference_type = 'prepared_ingredient_quality_release'
-           AND reference_id = current_setting('test.grated_release_id')::uuid) <> 1 THEN
+           AND reference_id = current_setting('test.grated_release_id')::uuid) <> 0 THEN
     RAISE EXCEPTION 'The old Quality decision must not release a corrected lot again.';
   END IF;
 

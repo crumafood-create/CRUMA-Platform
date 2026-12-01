@@ -180,6 +180,10 @@ BEGIN
      OR expected_expiration < current_date THEN
     RAISE EXCEPTION 'La caducidad debe ser de siete días desde la preparación y no puede extender la del recorte.' USING ERRCODE = '22023';
   END IF;
+  RAISE NOTICE 'prepared output debug: raw lot %, operation %, source lot %, source condition %, material %, required %, use %, destination %.',
+    raw_lot.id, operation.id, operation.source_lot_id, source_lot.storage_condition,
+    material.internal_code, material.required_storage_condition,
+    material.default_storage_use, material.default_inventory_location_id;
   source_condition := source_lot.storage_condition;
   IF source_condition NOT IN ('dry', 'refrigerated')
      OR material.required_storage_condition IS DISTINCT FROM source_condition

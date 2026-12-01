@@ -241,7 +241,7 @@ BEGIN
     PERFORM public.record_cheese_cut(
       current_setting('test.source_lot_id')::uuid, 'party',
       current_setting('test.traditional_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-      0.907, 65, 0.650, 0.245, 0.012, CURRENT_DATE + 7, gen_random_uuid(), 'Debe rechazar Party acreditado como tradicional'
+      0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(), 'Debe rechazar Party acreditado como tradicional'
     );
     RAISE EXCEPTION 'Party presentation accepted the traditional stick material.';
   EXCEPTION WHEN check_violation THEN NULL;
@@ -250,7 +250,7 @@ BEGIN
     PERFORM public.record_cheese_cut(
       current_setting('test.tiny_source_lot_id')::uuid, 'party',
       current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-      0.0003, 1, 0.0002, 0.0001, 0, CURRENT_DATE + 7, gen_random_uuid(), 'Debe rechazar materia prima kg que no es queso'
+      0.0003, 1, 0.0002, 0.0001, 0, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(), 'Debe rechazar materia prima kg que no es queso'
     );
     RAISE EXCEPTION 'Cheese cut accepted a kg raw material that is not the authorized cheese.';
   EXCEPTION WHEN check_violation THEN NULL;
@@ -259,7 +259,7 @@ BEGIN
     PERFORM public.record_cheese_cut(
       current_setting('test.source_lot_id')::uuid, 'traditional',
       current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-      0.907, 65, 0.650, 0.245, 0.012, CURRENT_DATE + 7, gen_random_uuid(), 'Debe rechazar tradicional acreditado como Party'
+      0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(), 'Debe rechazar tradicional acreditado como Party'
     );
     RAISE EXCEPTION 'Traditional presentation accepted the Party stick material.';
   EXCEPTION WHEN check_violation THEN NULL;
@@ -268,7 +268,7 @@ BEGIN
     PERFORM public.record_cheese_cut(
       current_setting('test.source_lot_id')::uuid, 'party',
       current_setting('test.party_material_id')::uuid, current_setting('test.grated_material_id')::uuid,
-      0.907, 65, 0.650, 0.245, 0.012, CURRENT_DATE + 7, gen_random_uuid(), 'Debe rechazar queso rallado como recorte'
+      0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(), 'Debe rechazar queso rallado como recorte'
     );
     RAISE EXCEPTION 'Cheese cut accepted a non-trim material as the trim output.';
   EXCEPTION WHEN check_violation THEN NULL;
@@ -277,7 +277,7 @@ BEGIN
     PERFORM public.record_cheese_cut(
       current_setting('test.expired_source_lot_id')::uuid, 'party',
       current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-      0.1000, 10, 0.0700, 0.0200, 0.0100, CURRENT_DATE + 7, gen_random_uuid(), 'Debe rechazar lote de queso vencido'
+      0.1000, 10, 0.0700, 0.0200, 0.0100, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(), 'Debe rechazar lote de queso vencido'
     );
     RAISE EXCEPTION 'Cheese cut accepted an expired source lot.';
   EXCEPTION WHEN check_violation THEN NULL;
@@ -306,7 +306,7 @@ SELECT set_config('test.cut_id', public.record_cheese_cut(
   'party',
   current_setting('test.party_material_id')::uuid,
   current_setting('test.trim_material_id')::uuid,
-  0.907, 65, 0.650, 0.245, 0.012, CURRENT_DATE + 7,
+  0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.cut_key')::uuid,
   '907 g: 65 palitos Party, recorte y merma medidos'
 )::text, true);
@@ -315,7 +315,7 @@ SELECT set_config('test.cut_retry_id', public.record_cheese_cut(
   'party',
   current_setting('test.party_material_id')::uuid,
   current_setting('test.trim_material_id')::uuid,
-  0.907, 65, 0.650, 0.245, 0.012, CURRENT_DATE + 7,
+  0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.cut_key')::uuid,
   '907 g: 65 palitos Party, recorte y merma medidos'
 )::text, true);
@@ -405,7 +405,7 @@ BEGIN
     PERFORM public.record_cheese_grating(
       current_setting('test.trim_lot_id')::uuid,
       current_setting('test.source_material_id')::uuid,
-      0.245, 0.237, 0.008, CURRENT_DATE + 7, gen_random_uuid(),
+      0.245, 0.237, 0.008, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(),
       'Debe rechazar queso de entrada como salida de rallado'
     );
     RAISE EXCEPTION 'Cheese grating accepted a non-grated material.';
@@ -436,7 +436,7 @@ BEGIN
     PERFORM public.record_cheese_grating(
       current_setting('test.trim_lot_id')::uuid,
       current_setting('test.grated_material_id')::uuid,
-      0.245, 0.237, 0.008, CURRENT_DATE + 7, gen_random_uuid(),
+      0.245, 0.237, 0.008, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(),
       'Debe rechazar recorte vencido'
     );
     RAISE EXCEPTION 'Cheese grating accepted an expired trim lot.';
@@ -469,7 +469,7 @@ SELECT set_config('test.grate_id', public.record_cheese_grating(
   current_setting('test.trim_lot_id')::uuid,
   current_setting('test.grated_material_id')::uuid,
   0.245,
-  0.237, 0.008, CURRENT_DATE + 7, current_setting('test.grate_key')::uuid,
+  0.237, 0.008, (timezone('America/Mexico_City', statement_timestamp())::date + 7), current_setting('test.grate_key')::uuid,
   '245 g de recorte: 237 g rallados y 8 g de merma'
 )::text, true);
 SELECT set_config('test.legacy_grated_lot_id', gen_random_uuid()::text, true);
@@ -481,7 +481,7 @@ SELECT set_config('test.grate_retry_id', public.record_cheese_grating(
   current_setting('test.trim_lot_id')::uuid,
   current_setting('test.grated_material_id')::uuid,
   0.245,
-  0.237, 0.008, CURRENT_DATE + 7, current_setting('test.grate_key')::uuid,
+  0.237, 0.008, (timezone('America/Mexico_City', statement_timestamp())::date + 7), current_setting('test.grate_key')::uuid,
   '245 g de recorte: 237 g rallados y 8 g de merma'
 )::text, true);
 RESET ROLE;
@@ -1105,7 +1105,7 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('test.tiny_cut_id', public.record_cheese_cut(
   current_setting('test.authorized_tiny_source_lot_id')::uuid, 'party',
   current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-  0.0003, 1, 0.0001, 0.0001, 0.0001, CURRENT_DATE + 7,
+  0.0003, 1, 0.0001, 0.0001, 0.0001, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.authorized_tiny_cut_key')::uuid,
   'Peso mínimo de 0.0001 kg por partida'
 )::text, true);
@@ -1140,14 +1140,14 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('test.rounding_cut_id', public.record_cheese_cut(
   current_setting('test.rounding_source_lot_id')::uuid, 'party',
   current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-  0.907, 65, 0.650, 0.245, 0.012, CURRENT_DATE + 7,
+  0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.rounding_cut_key')::uuid,
   'Rounding residual allocation at 129.03 MXN/kg'
 )::text, true);
 SELECT set_config('test.rounding_retry_id', public.record_cheese_cut(
   current_setting('test.rounding_source_lot_id')::uuid, 'party',
   current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-  0.907, 65, 0.650, 0.245, 0.012, CURRENT_DATE + 7,
+  0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.rounding_cut_key')::uuid,
   'Rounding residual allocation at 129.03 MXN/kg'
 )::text, true);
@@ -1220,7 +1220,7 @@ BEGIN
       current_setting('test.frozen_cheese_lot_id')::uuid, 'party',
       current_setting('test.party_material_id')::uuid,
       current_setting('test.trim_material_id')::uuid,
-      0.1000, 1, 0.0500, 0.0400, 0.0100, CURRENT_DATE + 7,
+      0.1000, 1, 0.0500, 0.0400, 0.0100, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
       current_setting('test.frozen_cut_key')::uuid,
       'Reject frozen cheese without approved thawing procedure'
     );
@@ -1247,7 +1247,7 @@ BEGIN
     PERFORM public.record_cheese_grating(
       current_setting('test.frozen_trim_lot_id')::uuid,
       current_setting('test.grated_material_id')::uuid,
-      0.1000, 0.0900, 0.0100, CURRENT_DATE + 7,
+      0.1000, 0.0900, 0.0100, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
       current_setting('test.frozen_grate_key')::uuid,
       'Reject frozen cheese trim without approved thawing procedure'
     );

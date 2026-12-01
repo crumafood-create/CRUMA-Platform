@@ -1126,9 +1126,17 @@ END;
 $test$;
 
 -- At $129.03/kg, individually rounded cut partitions exceed the rounded input by $0.0001.
-INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id)
-VALUES (current_setting('test.rounding_source_lot_id')::uuid, current_setting('test.source_material_id')::uuid,
-  'CHEESE-ROUNDING-' || left(current_setting('test.admin_id'), 8), 0.907, 129.03, 'available', current_setting('test.location_id')::uuid);
+INSERT INTO public.raw_material_lots (
+  id, raw_material_id, lot_number, quantity, unit_cost, remaining_value, status,
+  inventory_location_id, storage_condition
+)
+VALUES (
+  current_setting('test.rounding_source_lot_id')::uuid,
+  current_setting('test.source_material_id')::uuid,
+  'CHEESE-ROUNDING-' || left(current_setting('test.admin_id'), 8),
+  0.907, 129.03, 117.0302, 'available',
+  current_setting('test.source_location_id')::uuid, 'refrigerated'
+);
 UPDATE public.raw_materials SET current_stock = 0.907, average_cost = 129.03, last_cost = 129.03
 WHERE id = current_setting('test.source_material_id')::uuid;
 INSERT INTO public.inventory_movements (item_type, item_id, movement_type, quantity, previous_stock, new_stock, reference_type, reference_id, notes)

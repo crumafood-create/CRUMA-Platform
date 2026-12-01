@@ -1048,3 +1048,6 @@ Filling-cycle CI #4443 exposed that moving FEFO fixture cleanup also removed its
 
 
 Filling-cycle CI #4444 revealed that the raw-lot available-transfer regression used the prepared lot after Quality had transferred it into product_lots. The available-transfer/idempotency regression now uses a separate purchased raw-material lot in the raw-material storage policy and verifies its own balance/value; prepared-product Quality release remains asserted only in product_lots. No remote migration was applied.
+
+
+Filling-cycle CI #4445 validated the purchased-lot transfer fixture and reached the independent rounding-cut case. Its source lot was incorrectly placed in a prepared-ingredient location with no storage condition. The fixture now stores raw cheese in the compatible refrigerated raw-material location and explicitly records its source value. No remote migration was applied.

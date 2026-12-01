@@ -1211,7 +1211,15 @@ BEGIN
      OR v_cut.unexplained_cost <> 0
      OR v_cut.source_cost <> v_cut.output_cost + v_cut.secondary_cost + v_cut.waste_cost + v_cut.unexplained_cost
      OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation' AND reference_id = v_cut.id) <> 1
-     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_cut.output_lot_id) <> v_cut.output_cost THEN
+     OR (SELECT lot.remaining_value
+         FROM public.prepared_ingredient_product_lot_migrations AS transfer
+         JOIN public.product_lots AS lot ON lot.id = transfer.product_lot_id
+         WHERE transfer.raw_material_lot_id = v_cut.output_lot_id) <> v_cut.output_cost
+     OR (SELECT count(*) FROM public.inventory_movements AS movement
+         JOIN public.prepared_ingredient_product_lot_migrations AS transfer
+           ON transfer.id = movement.reference_id
+         WHERE movement.reference_type = 'prepared_ingredient_direct_preparation'
+           AND transfer.raw_material_lot_id = v_cut.output_lot_id) <> 1 THEN
     RAISE EXCEPTION 'Rounded cut operation cost, inventory value, or retry movements did not reconcile.';
   END IF;
 END;

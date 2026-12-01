@@ -642,12 +642,35 @@ SELECT set_config('test.grated_release_id', public.release_prepared_ingredient_q
   current_setting('test.location_id')::uuid, current_date + 5, 'Release grated cheese'
 )::text, true);
 DO $test$
+DECLARE
+  v_raw_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
+  v_material_id uuid := current_setting('test.grated_material_id')::uuid;
+  v_output_cost numeric := (SELECT output_cost FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid);
 BEGIN
-  IF (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.legacy_grated_lot_id')::uuid) <> 'available'
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0.237
-     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = current_setting('test.legacy_grated_lot_id')::uuid) <> (SELECT output_cost FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid)
-     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'prepared_ingredient_quality_release' AND reference_id = current_setting('test.grated_release_id')::uuid) <> 1 THEN
-    RAISE EXCEPTION 'Quality did not release the grated cheese with its preparation value exactly once.';
+  IF (SELECT status FROM public.raw_material_lots WHERE id = v_raw_lot_id) <> 'available'
+     OR (SELECT quantity FROM public.raw_material_lots WHERE id = v_raw_lot_id) <> 0
+     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_raw_lot_id) <> v_output_cost
+     OR (SELECT current_stock FROM public.raw_materials WHERE id = v_material_id) <> 0
+     OR NOT EXISTS (
+       SELECT 1
+       FROM public.prepared_ingredient_product_lot_migrations AS transfer
+       JOIN public.product_lots AS product_lot ON product_lot.id = transfer.product_lot_id
+       WHERE transfer.raw_material_lot_id = v_raw_lot_id
+         AND transfer.quality_release_decision_id = current_setting('test.grated_release_id')::uuid
+         AND transfer.transfer_type = 'quality_release'
+         AND transfer.transferred_quantity = 0.237
+         AND transfer.transferred_value = v_output_cost
+         AND product_lot.status = 'available'
+         AND product_lot.quantity = 0.237
+         AND product_lot.remaining_value = v_output_cost
+         AND product_lot.expiration_date = current_date + 5
+         AND product_lot.inventory_location_id = current_setting('test.location_id')::uuid
+     )
+     OR (SELECT count(*) FROM public.inventory_movements
+       WHERE reference_type = 'prepared_ingredient_quality_release'
+         AND reference_id = current_setting('test.grated_release_id')::uuid
+         AND item_type = 'product') <> 1 THEN
+    RAISE EXCEPTION 'Quality did not transfer the grated cheese value to exactly one prepared product lot.';
   END IF;
 END;
 $test$;

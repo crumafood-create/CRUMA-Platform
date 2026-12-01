@@ -1027,3 +1027,6 @@ La regresión también comprueba que, mientras está retenido, el lote conserva 
 
 
 Filling-cycle CI diagnostic: CI #4437 reached the legacy prepared-ingredient quality release, then the quarantine bridge guard rejected its zero-quantity transfer. A temporary NOTICE now prints the exact transfer, decision, inspection and product-lot fields that failed that predicate; remove the diagnostic once the fixture/function guard is corrected. No remote migration was applied.
+
+
+Filling-cycle CI #4438 diagnosis: the legacy Quality-release guard rejected the bridge because it expected the transferred value to remain on the raw-material bridge. The release trigger correctly zeroes that bridge value after the cost is transferred to the prepared product lot. The migration and SQL assertion now require a zero-value bridge, preventing duplicate value. Temporary diagnostic NOTICE removed. No remote migration was applied.

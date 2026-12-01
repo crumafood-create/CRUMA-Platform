@@ -649,7 +649,7 @@ DECLARE
 BEGIN
   IF (SELECT status FROM public.raw_material_lots WHERE id = v_raw_lot_id) <> 'available'
      OR (SELECT quantity FROM public.raw_material_lots WHERE id = v_raw_lot_id) <> 0
-     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_raw_lot_id) <> v_output_cost
+     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_raw_lot_id) <> 0
      OR (SELECT current_stock FROM public.raw_materials WHERE id = v_material_id) <> 0
      OR NOT EXISTS (
        SELECT 1

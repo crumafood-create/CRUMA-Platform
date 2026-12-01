@@ -823,7 +823,7 @@ BEGIN
       current_setting('test.grated_inspection_id')::uuid, 'refrigerated',
       current_setting('test.location_id')::uuid, current_date + 5, 'Retry the old release'
     );
-  EXCEPTION WHEN check_violation THEN
+  EXCEPTION WHEN unique_violation THEN
     v_release_rejected := true;
   END;
   IF NOT v_release_rejected

@@ -1036,3 +1036,6 @@ Filling-cycle CI #4439 progressed beyond the Quality-release transfer. The later
 
 
 Filling-cycle CI #4440 validated the isolated legacy correction fixture. A second release attempt is rejected by the RPC existing state validation (check_violation) before any second release movement; the regression now asserts that SQLSTATE and zero new release movement rather than expecting a unique-key error. No remote migration was applied.
+
+
+Filling-cycle CI #4441 confirmed that replaying the legacy release after the synthetic storage-correction reset is rejected by the unique inspection-decision constraint before a second release is created. The regression asserts that unique violation and confirms the historical release movement count remains zero after fixture reset. No remote migration was applied.

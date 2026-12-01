@@ -187,7 +187,9 @@ BEGIN
      OR material.required_storage_condition IS DISTINCT FROM source_condition
      OR material.default_storage_use IS DISTINCT FROM 'prepared_ingredient'
      OR material.default_inventory_location_id IS NULL THEN
-    RAISE EXCEPTION 'Configure a prepared-ingredient destination matching the source storage condition.' USING ERRCODE = '23514';
+    RAISE EXCEPTION 'Configure a prepared-ingredient destination matching the source storage condition (source %, material condition %, use %, location %).',
+      source_condition, material.required_storage_condition, material.default_storage_use, material.default_inventory_location_id
+      USING ERRCODE = '23514';
   END IF;
   SELECT * INTO storage_location FROM public.inventory_locations
   WHERE id = material.default_inventory_location_id FOR SHARE;

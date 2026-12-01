@@ -257,9 +257,11 @@ DECLARE
   source_condition text;
   source_expiration_date date;
 BEGIN
-  SELECT lot.storage_condition, lot.expiration_date
+  SELECT material.required_storage_condition, lot.expiration_date
   INTO source_condition, source_expiration_date
-  FROM public.raw_material_lots AS lot WHERE lot.id = p_source_lot_id FOR UPDATE;
+  FROM public.raw_material_lots AS lot
+  JOIN public.raw_materials AS material ON material.id = lot.raw_material_id
+  WHERE lot.id = p_source_lot_id FOR UPDATE OF lot, material;
   IF NOT FOUND THEN RAISE EXCEPTION 'Cheese source lot is unavailable.' USING ERRCODE = '23514'; END IF;
   operation_id := public.record_cheese_cut(
     p_source_lot_id, p_stick_presentation, p_stick_material_id, p_trim_material_id,
@@ -452,7 +454,7 @@ BEGIN
     p_grated_weight_kg, output_unit_cost, output_cost, 'quarantine') RETURNING id INTO v_output_lot_id;
   UPDATE public.cheese_preparation_operations SET output_lot_id = v_output_lot_id WHERE id = op_id;
   PERFORM public.make_prepared_product_lot_available_directly(
-    v_output_lot_id, output_expiration_date, source_lot.storage_condition, output_expiration_date
+    v_output_lot_id, output_expiration_date, source_material.required_storage_condition, output_expiration_date
   );
   RETURN op_id;
 END;

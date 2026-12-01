@@ -1090,52 +1090,6 @@ BEGIN
 END;
 $test$;
 
--- An available lot transfer also preserves aggregate stock and lot valuation.
-SELECT set_config('test.available_transfer_id', public.transfer_raw_material_lot_location(
-  current_setting('test.legacy_grated_lot_id')::uuid,
-  current_setting('test.alt_location_id')::uuid,
-  'Move the released cheese to another compatible refrigerated location',
-  current_setting('test.available_transfer_key')::uuid
-)::text, true);
-SELECT set_config('test.available_transfer_retry_id', public.transfer_raw_material_lot_location(
-  current_setting('test.legacy_grated_lot_id')::uuid,
-  current_setting('test.alt_location_id')::uuid,
-  'Move the released cheese to another compatible refrigerated location',
-  current_setting('test.available_transfer_key')::uuid
-)::text, true);
-DO $test$
-DECLARE
-  v_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
-  v_rejected boolean := false;
-BEGIN
-  IF current_setting('test.available_transfer_id') <> current_setting('test.available_transfer_retry_id')
-     OR NOT EXISTS (SELECT 1 FROM public.raw_material_lots
-       WHERE id = v_lot_id AND status = 'available' AND storage_condition = 'refrigerated'
-         AND inventory_location_id = current_setting('test.alt_location_id')::uuid
-         AND quantity = 0.237 AND remaining_value = current_setting('test.grated_output_cost')::numeric)
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0.237
-     OR (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> round(current_setting('test.grated_output_cost')::numeric / 0.237, 4)
-     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer') <> 3 THEN
-    RAISE EXCEPTION 'An available-lot transfer must preserve quantity/value, aggregate valuation and be idempotent.';
-  END IF;
-
-  BEGIN
-    PERFORM public.transfer_raw_material_lot_location(
-      v_lot_id, current_setting('test.dry_location_id')::uuid,
-      'Reject incompatible destination for available lot', gen_random_uuid()
-    );
-  EXCEPTION WHEN check_violation THEN
-    v_rejected := true;
-  END;
-  IF NOT v_rejected
-     OR (SELECT inventory_location_id FROM public.raw_material_lots WHERE id = v_lot_id) <> current_setting('test.alt_location_id')::uuid
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0.237
-     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer') <> 3 THEN
-    RAISE EXCEPTION 'An incompatible available-lot transfer must leave stock and history unchanged.';
-  END IF;
-END;
-$test$;
-
 -- PostgreSQL accepts the same smallest weight increment as the form: 0.0001 kg.
 INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id)
 VALUES (current_setting('test.authorized_tiny_source_lot_id')::uuid, current_setting('test.source_material_id')::uuid,
@@ -1317,7 +1271,7 @@ RESET ROLE;
 -- material's habitual destination; available and quarantined stock both block
 -- incompatible reclassification and deactivation.
 UPDATE public.raw_materials
-SET current_stock = current_stock + 0.7500
+SET current_stock = current_stock + 0.7500, average_cost = 20
 WHERE id = current_setting('test.source_material_id')::uuid;
 INSERT INTO public.raw_material_lots (
   id, raw_material_id, lot_number, quantity, unit_cost, remaining_value,
@@ -1334,12 +1288,58 @@ VALUES ('raw_material', current_setting('test.source_material_id')::uuid, 'entry
   (SELECT current_stock - 0.7500 FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid),
   (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid),
   'purchased_lot_storage_test_seed', current_setting('test.purchased_lot_id')::uuid, 'Purchased refrigerated lots for location occupancy guard');
-SET LOCAL ROLE authenticated;
-SELECT public.transfer_raw_material_lot_location(
+-- An available purchased lot transfer preserves quantity, value and aggregate stock;
+-- an idempotent retry returns the same movement.
+SELECT set_config('test.available_transfer_id', public.transfer_raw_material_lot_location(
   current_setting('test.purchased_lot_id')::uuid,
   current_setting('test.raw_alt_location_id')::uuid,
-  'Move purchased cheese lot to second compatible raw-material location',
+  'Move the purchased cheese lot to another compatible raw-material location',
   current_setting('test.purchased_transfer_key')::uuid
+)::text, true);
+SELECT set_config('test.available_transfer_retry_id', public.transfer_raw_material_lot_location(
+  current_setting('test.purchased_lot_id')::uuid,
+  current_setting('test.raw_alt_location_id')::uuid,
+  'Move the purchased cheese lot to another compatible raw-material location',
+  current_setting('test.purchased_transfer_key')::uuid
+)::text, true);
+DO $available_purchased_lot_transfer$
+DECLARE
+  v_lot_id uuid := current_setting('test.purchased_lot_id')::uuid;
+  v_rejected boolean := false;
+BEGIN
+  IF current_setting('test.available_transfer_id') <> current_setting('test.available_transfer_retry_id')
+     OR NOT EXISTS (SELECT 1 FROM public.raw_material_lots
+       WHERE id = v_lot_id AND status = 'available' AND storage_condition = 'refrigerated'
+         AND inventory_location_id = current_setting('test.raw_alt_location_id')::uuid
+         AND quantity = 0.5000 AND remaining_value = 10)
+     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 0.7500
+     OR (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 20
+     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer') <> 3 THEN
+    RAISE EXCEPTION 'An available purchased-lot transfer must preserve lot and aggregate value and be idempotent.';
+  END IF;
+  BEGIN
+    PERFORM public.transfer_raw_material_lot_location(
+      v_lot_id, current_setting('test.dry_location_id')::uuid,
+      'Reject incompatible destination for available purchased lot', gen_random_uuid()
+    );
+  EXCEPTION WHEN check_violation THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected
+     OR (SELECT inventory_location_id FROM public.raw_material_lots WHERE id = v_lot_id) <> current_setting('test.raw_alt_location_id')::uuid
+     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 0.7500
+     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer') <> 3 THEN
+    RAISE EXCEPTION 'An incompatible available purchased-lot transfer must reject atomically.';
+  END IF;
+END;
+$available_purchased_lot_transfer$;
+SET LOCAL ROLE authenticated;
+
+SELECT public.transfer_raw_material_lot_location(
+  current_setting('test.quarantined_purchased_lot_id')::uuid,
+  current_setting('test.raw_alt_location_id')::uuid,
+  'Move quarantined purchased cheese lot to second compatible raw-material location',
+  current_setting('test.quarantined_transfer_key')::uuid
 );
 SELECT public.transfer_raw_material_lot_location(
   current_setting('test.quarantined_purchased_lot_id')::uuid,

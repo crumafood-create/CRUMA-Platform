@@ -1045,3 +1045,6 @@ Filling-cycle CI #4442 showed that the FEFO-only temporary open order also block
 
 
 Filling-cycle CI #4443 exposed that moving FEFO fixture cleanup also removed its setup. Restored the temporary open order immediately before its FEFO rejection assertion; cleanup remains immediately after that assertion so it cannot block the subsequent corrected-lot Quality release. No remote migration was applied.
+
+
+Filling-cycle CI #4444 revealed that the raw-lot available-transfer regression used the prepared lot after Quality had transferred it into product_lots. The available-transfer/idempotency regression now uses a separate purchased raw-material lot in the raw-material storage policy and verifies its own balance/value; prepared-product Quality release remains asserted only in product_lots. No remote migration was applied.

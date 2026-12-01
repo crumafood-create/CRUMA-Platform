@@ -10355,7 +10355,12 @@ export type Database = {
         Returns: string
       }
       make_prepared_product_lot_available_directly: {
-        Args: { p_expiration_date: string; p_raw_material_lot_id: string }
+        Args: {
+          p_expiration_date: string
+          p_raw_material_lot_id: string
+          p_source_expiration_date: string
+          p_source_storage_condition: string
+        }
         Returns: string
       }
       prepared_product_lot_has_quality_release: {

@@ -88,5 +88,29 @@ BEGIN
 END;
 $test$;
 
+DO $test$
+BEGIN
+  IF NOT has_table_privilege(
+    'authenticated',
+    'public.production_intermediate_consumption_reviews',
+    'SELECT'
+  ) OR has_table_privilege(
+    'authenticated',
+    'public.production_intermediate_consumption_reviews',
+    'INSERT'
+  ) OR has_table_privilege(
+    'authenticated',
+    'public.production_intermediate_consumption_reviews',
+    'UPDATE'
+  ) OR has_table_privilege(
+    'authenticated',
+    'public.production_intermediate_consumption_reviews',
+    'DELETE'
+  ) THEN
+    RAISE EXCEPTION 'Consumption review history must be read-only for authenticated users.';
+  END IF;
+END;
+$test$;
+
 ROLLBACK;
 

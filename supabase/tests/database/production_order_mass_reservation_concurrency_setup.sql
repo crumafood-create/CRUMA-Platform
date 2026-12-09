@@ -333,5 +333,23 @@ $test$;
 
 -- La prueba de mezcla previa consume 0.5 kg del lote inicial de 1.5 kg.
 -- La carrera empieza con 1 kg; la orden ganadora retira ese saldo completo.
+-- Un lote independiente permite que dos sesiones compitan por devolver el
+-- mismo sobrante medido sin interferir con la carrera de inicio FEFO.
+INSERT INTO public.product_lots (
+  id, product_id, lot_number, initial_quantity, quantity, remaining_value,
+  expiration_date, status
+) VALUES (
+  'e1880000-0000-4000-8000-000000000002',
+  'e1820000-0000-4000-8000-000000000001',
+  'MRC-RETURN-RACE-LOT', 0.52, 0, 0, CURRENT_DATE + 14, 'depleted'
+);
+UPDATE public.production_order_product_lot_reservations
+SET product_lot_id = 'e1880000-0000-4000-8000-000000000002',
+  reserved_quantity = 0.52, consumed_quantity = 0.5, surplus_quantity = 0.02,
+  reserved_value = 5.2, consumed_value = 5, surplus_value = 0.2
+WHERE production_order_id = (
+  SELECT production_order_id FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000008'
+);
 COMMIT;
 

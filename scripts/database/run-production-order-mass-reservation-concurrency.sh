@@ -76,4 +76,70 @@ fi
 
 run_sql < supabase/tests/database/production_order_mass_reservation_concurrency_assert.sql
 rm -f "$output_a" "$output_b"
-echo "Concurrencia de pesaje y reserva FEFO de producto intermedio: aprobada."
+
+return_a="BEGIN; SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claim.sub = 'e1800000-0000-4000-8000-000000000001'; SELECT public.return_production_intermediate_surplus_to_source_lot((SELECT id FROM public.production_order_product_lot_reservations WHERE production_order_id = (SELECT production_order_id FROM public.production_order_lifecycle_operations WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000008')), 'folio=QA-RACE-A; fecha=2026-12-09; lectura=4 C; rango=2-5 C'); SELECT pg_sleep(2); COMMIT;"
+return_b="BEGIN; SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claim.sub = 'e1800000-0000-4000-8000-000000000001'; SELECT public.return_production_intermediate_surplus_to_source_lot((SELECT id FROM public.production_order_product_lot_reservations WHERE production_order_id = (SELECT production_order_id FROM public.production_order_lifecycle_operations WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000008')), 'folio=QA-RACE-B; fecha=2026-12-09; lectura=4 C; rango=2-5 C'); COMMIT;"
+output_a="$(mktemp)"
+output_b="$(mktemp)"
+docker exec -e PGAPPNAME=mass-surplus-return-a "$database_container" psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 -c "$return_a" > "$output_a" 2>&1 &
+session_a=$!
+
+lock_held=false
+for attempt in {1..100}; do
+  if docker exec "$database_container" psql -U postgres -d postgres \
+    -Atc "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name = 'mass-surplus-return-a' AND state = 'active' AND query LIKE '%pg_sleep(2)%')" \
+    | grep -qx t
+  then
+    lock_held=true
+    break
+  fi
+  sleep 0.1
+done
+if [[ "$lock_held" != true ]]; then
+  echo "La primera devolucion no mantuvo la reserva bloqueada para la prueba de carrera." >&2
+  cat "$output_a" >&2
+  wait "$session_a" || true
+  rm -f "$output_a" "$output_b"
+  exit 1
+fi
+
+docker exec -e PGAPPNAME=mass-surplus-return-b "$database_container" psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 -c "$return_b" > "$output_b" 2>&1 &
+session_b=$!
+blocked=false
+for attempt in {1..100}; do
+  if docker exec "$database_container" psql -U postgres -d postgres -Atc \
+    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity AS blocked JOIN LATERAL unnest(pg_blocking_pids(blocked.pid)) AS blocker(pid) ON true JOIN pg_stat_activity AS holder ON holder.pid = blocker.pid WHERE blocked.application_name = 'mass-surplus-return-b' AND holder.application_name = 'mass-surplus-return-a')" \
+    | grep -qx t
+  then
+    blocked=true
+    break
+  fi
+  sleep 0.1
+done
+if [[ "$blocked" != true ]]; then
+  echo "La segunda decision no espero por el bloqueo de la primera devolucion." >&2
+  cat "$output_a" "$output_b" >&2
+  wait "$session_a" || true
+  wait "$session_b" || true
+  rm -f "$output_a" "$output_b"
+  exit 1
+fi
+if wait "$session_b"; then
+  echo "Dos decisiones distintas se aplicaron a la misma reserva." >&2
+  cat "$output_b" >&2
+  wait "$session_a" || true
+  rm -f "$output_a" "$output_b"
+  exit 1
+fi
+wait "$session_a"
+if ! grep -Fq "El sobrante debe estar pendiente" "$output_b"; then
+  echo "La segunda decision fallo por una causa distinta a que la reserva ya se resolvio:" >&2
+  cat "$output_b" >&2
+  rm -f "$output_a" "$output_b"
+  exit 1
+fi
+run_sql < supabase/tests/database/production_order_mass_surplus_return_concurrency_assert.sql
+rm -f "$output_a" "$output_b"
+echo "Concurrencia FEFO y decision de retorno al lote original: aprobadas."

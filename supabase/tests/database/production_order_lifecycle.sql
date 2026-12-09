@@ -2518,7 +2518,7 @@ VALUES
    'e1200000-0000-4000-8000-000000000007', 0.5),
   ('e1450000-0000-4000-8000-000000000014',
    'e1300000-0000-4000-8000-000000000011', NULL,
-   'e1200000-0000-4000-8000-000000000007', 0.03);
+   'e1200000-0000-4000-8000-000000000007', 0.05);
 SET LOCAL ROLE authenticated;
 SELECT public.create_production_order_draft(
   'e1300000-0000-4000-8000-000000000010', 1,
@@ -2573,6 +2573,32 @@ SELECT public.start_production_order_with_measured_product_withdrawals(
   '[{"productId":"e1200000-0000-4000-8000-000000000007","quantity":0.52}]'::jsonb,
   'e1500000-0000-4000-8000-000000000052'
 );
+DO $test$
+DECLARE
+  order_b uuid;
+  rejected boolean := false;
+BEGIN
+  SELECT production_order_id INTO order_b FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049';
+  BEGIN
+    PERFORM public.start_production_order_with_measured_product_withdrawals(
+      order_b,
+      '[{"productId":"e1200000-0000-4000-8000-000000000007","quantity":0.05}]'::jsonb,
+      'e1500000-0000-4000-8000-000000000061'
+    );
+  EXCEPTION WHEN check_violation THEN
+    rejected := true;
+  END;
+  IF NOT rejected
+    OR EXISTS (SELECT 1 FROM public.production_order_product_lot_reservations
+      WHERE production_order_id = order_b)
+    OR NOT EXISTS (SELECT 1 FROM public.product_lots
+      WHERE id = 'e1620000-0000-4000-8000-000000000004'
+        AND quantity = 0.55 AND remaining_value = 0.6) THEN
+    RAISE EXCEPTION 'Order B reserved filling beyond the remaining 30 g before surplus disposition.';
+  END IF;
+END;
+$test$;
 DO $test$
 DECLARE
   order_id uuid;
@@ -2632,29 +2658,117 @@ SELECT public.start_production_order_with_measured_product_withdrawals(
   '[{"productId":"e1200000-0000-4000-8000-000000000007","quantity":0.52}]'::jsonb,
   'e1500000-0000-4000-8000-000000000052'
 );
+SELECT public.confirm_production_order_product_lot_withdrawals(
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
+  ARRAY[(SELECT id FROM public.production_order_product_lot_reservations
+    WHERE production_order_id = (SELECT production_order_id
+      FROM public.production_order_lifecycle_operations
+      WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'))],
+  'e1500000-0000-4000-8000-000000000056'
+);
+SELECT public.confirm_production_order_product_lot_withdrawals(
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
+  ARRAY[(SELECT id FROM public.production_order_product_lot_reservations
+    WHERE production_order_id = (SELECT production_order_id
+      FROM public.production_order_lifecycle_operations
+      WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'))],
+  'e1500000-0000-4000-8000-000000000056'
+);
+SELECT public.complete_production_order_with_mass_lot_yield(
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
+  1, 0, NULL,
+  '[{"product_lot_id":"e1620000-0000-4000-8000-000000000004","surplus_quantity":0.02}]'::jsonb,
+  'e1500000-0000-4000-8000-000000000054'
+);
+SELECT public.complete_production_order_with_mass_lot_yield(
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
+  1, 0, NULL,
+  '[{"product_lot_id":"e1620000-0000-4000-8000-000000000004","surplus_quantity":0.02}]'::jsonb,
+  'e1500000-0000-4000-8000-000000000054'
+);
+SELECT public.confirm_production_order_product_lot_withdrawals(
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
+  ARRAY[(SELECT id FROM public.production_order_product_lot_reservations
+    WHERE production_order_id = (SELECT production_order_id
+      FROM public.production_order_lifecycle_operations
+      WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'))],
+  'e1500000-0000-4000-8000-000000000056'
+);
+SELECT public.record_production_intermediate_surplus_unresolved(
+  (SELECT id FROM public.production_order_product_lot_reservations
+   WHERE production_order_id = (SELECT production_order_id
+     FROM public.production_order_lifecycle_operations
+     WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048')),
+  'Prueba: pendiente confirmar si se incorporó, se descartó o se recuperó.'
+);
+DO $test$
+DECLARE
+  order_a uuid;
+BEGIN
+  SELECT production_order_id INTO order_a FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048';
+  BEGIN
+    UPDATE public.production_outputs SET quality_status = 'released'
+    WHERE production_order_id = order_a;
+    RAISE EXCEPTION 'Quality release proceeded with unresolved surplus';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+  IF EXISTS (SELECT 1 FROM public.production_outputs
+    WHERE production_order_id = order_a AND quality_status = 'released') THEN
+    RAISE EXCEPTION 'The unresolved surplus did not keep Quality blocked.';
+  END IF;
+END;
+$test$;
+SELECT public.return_production_intermediate_surplus_to_source_lot(
+  (SELECT id FROM public.production_order_product_lot_reservations
+   WHERE production_order_id = (SELECT production_order_id
+     FROM public.production_order_lifecycle_operations
+     WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048')),
+  'folio=QA-SIM-FILL-01; fecha/hora=2026-12-09 10:00; lectura=4 C; especificación=2-5 C'
+);
+SELECT public.return_production_intermediate_surplus_to_source_lot(
+  (SELECT id FROM public.production_order_product_lot_reservations
+   WHERE production_order_id = (SELECT production_order_id
+     FROM public.production_order_lifecycle_operations
+     WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048')),
+  'folio=QA-SIM-FILL-01; fecha/hora=2026-12-09 10:00; lectura=4 C; especificación=2-5 C'
+);
+DO $test$
+DECLARE
+  order_a uuid;
+  reservation_id uuid;
+BEGIN
+  SELECT production_order_id INTO order_a FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048';
+  SELECT id INTO reservation_id FROM public.production_order_product_lot_reservations
+  WHERE production_order_id = order_a;
+  IF NOT EXISTS (SELECT 1 FROM public.product_lots
+    WHERE id = 'e1620000-0000-4000-8000-000000000004'
+      AND quantity = 0.05 AND remaining_value = 1
+      AND expiration_date = CURRENT_DATE + 30 AND status = 'available')
+    OR NOT EXISTS (SELECT 1 FROM public.production_order_product_lot_reservations
+      WHERE id = reservation_id AND surplus_disposition = 'returned_to_source'
+        AND surplus_disposition_reason LIKE 'folio=QA-SIM-FILL-01%'
+        AND surplus_destination_product_lot_id = 'e1620000-0000-4000-8000-000000000004')
+    OR (SELECT count(*) FROM public.inventory_movements
+      WHERE reference_type = 'production_intermediate_surplus_return'
+        AND reference_id = reservation_id
+        AND movement_type = 'entry' AND quantity = 0.02) <> 1 THEN
+    RAISE EXCEPTION 'Recovered filling was not returned once to its source lot with original expiry and value.';
+  END IF;
+END;
+$test$;
 SELECT public.start_production_order_with_measured_product_withdrawals(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'),
-  '[{"productId":"e1200000-0000-4000-8000-000000000007","quantity":0.03}]'::jsonb,
+  '[{"productId":"e1200000-0000-4000-8000-000000000007","quantity":0.05}]'::jsonb,
   'e1500000-0000-4000-8000-000000000053'
-);
-SELECT public.confirm_production_order_product_lot_withdrawals(
-  (SELECT production_order_id FROM public.production_order_lifecycle_operations
-   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
-  ARRAY[(SELECT id FROM public.production_order_product_lot_reservations
-    WHERE production_order_id = (SELECT production_order_id
-      FROM public.production_order_lifecycle_operations
-      WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'))],
-  'e1500000-0000-4000-8000-000000000056'
-);
-SELECT public.confirm_production_order_product_lot_withdrawals(
-  (SELECT production_order_id FROM public.production_order_lifecycle_operations
-   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
-  ARRAY[(SELECT id FROM public.production_order_product_lot_reservations
-    WHERE production_order_id = (SELECT production_order_id
-      FROM public.production_order_lifecycle_operations
-      WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'))],
-  'e1500000-0000-4000-8000-000000000056'
 );
 SELECT public.confirm_production_order_product_lot_withdrawals(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
@@ -2667,40 +2781,10 @@ SELECT public.confirm_production_order_product_lot_withdrawals(
 );
 SELECT public.complete_production_order_with_mass_lot_yield(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
-   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
-  1, 0, NULL,
-  '[{"product_lot_id":"e1620000-0000-4000-8000-000000000004","surplus_quantity":0.02}]'::jsonb,
-  'e1500000-0000-4000-8000-000000000054'
-);
-SELECT public.complete_production_order_with_mass_lot_yield(
-  (SELECT production_order_id FROM public.production_order_lifecycle_operations
-   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
-  1, 0, NULL,
-  '[{"product_lot_id":"e1620000-0000-4000-8000-000000000004","surplus_quantity":0.02}]'::jsonb,
-  'e1500000-0000-4000-8000-000000000054'
-);
-SELECT public.complete_production_order_with_mass_lot_yield(
-  (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'),
   1, 0, NULL,
   '[{"product_lot_id":"e1620000-0000-4000-8000-000000000004","surplus_quantity":0}]'::jsonb,
   'e1500000-0000-4000-8000-000000000055'
-);
-SELECT public.confirm_production_order_product_lot_withdrawals(
-  (SELECT production_order_id FROM public.production_order_lifecycle_operations
-   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
-  ARRAY[(SELECT id FROM public.production_order_product_lot_reservations
-    WHERE production_order_id = (SELECT production_order_id
-      FROM public.production_order_lifecycle_operations
-      WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'))],
-  'e1500000-0000-4000-8000-000000000056'
-);
-SELECT public.dispose_production_mass_surplus_as_waste(
-  (SELECT id FROM public.production_order_product_lot_reservations
-   WHERE production_order_id = (SELECT production_order_id
-     FROM public.production_order_lifecycle_operations
-     WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048')),
-  '20 g de sobrante medido; disposición explícita como merma de preparación.'
 );
 DO $test$
 DECLARE
@@ -2718,25 +2802,27 @@ BEGIN
       AND reserved_quantity = 0.52 AND consumed_quantity = 0.5
       AND surplus_quantity = 0.02 AND reserved_value = 10.4
       AND consumed_value = 10 AND surplus_value = 0.4
-      AND surplus_disposition = 'waste' AND withdrawal_status = 'withdrawn'
+      AND surplus_disposition = 'returned_to_source'
+      AND surplus_destination_product_lot_id = 'e1620000-0000-4000-8000-000000000004'
+      AND withdrawal_status = 'withdrawn'
   ) OR NOT EXISTS (
     SELECT 1 FROM public.production_order_product_lot_reservations
     WHERE production_order_id = order_b
       AND product_lot_id = 'e1620000-0000-4000-8000-000000000004'
-      AND reserved_quantity = 0.03 AND consumed_quantity = 0.03
-      AND surplus_quantity = 0 AND reserved_value = 0.6
-      AND consumed_value = 0.6 AND surplus_value = 0
+      AND reserved_quantity = 0.05 AND consumed_quantity = 0.05
+      AND surplus_quantity = 0 AND reserved_value = 1
+      AND consumed_value = 1 AND surplus_value = 0
       AND withdrawal_status = 'withdrawn'
   ) OR NOT EXISTS (
     SELECT 1 FROM public.product_lots
     WHERE id = 'e1620000-0000-4000-8000-000000000004'
       AND initial_quantity = 0.55 AND quantity = 0 AND remaining_value = 0
-      AND status = 'depleted'
+      AND expiration_date = CURRENT_DATE + 30 AND status = 'depleted'
   ) OR (
     SELECT sum(reservation.consumed_quantity)
     FROM public.production_order_product_lot_reservations AS reservation
     WHERE reservation.product_lot_id = 'e1620000-0000-4000-8000-000000000004'
-  ) <> 0.53 OR (
+  ) <> 0.55 OR (
     SELECT sum(reservation.surplus_quantity)
     FROM public.production_order_product_lot_reservations AS reservation
     WHERE reservation.product_lot_id = 'e1620000-0000-4000-8000-000000000004'
@@ -2744,7 +2830,7 @@ BEGIN
     SELECT count(*) FROM public.production_outputs
     WHERE production_order_id IN (order_a, order_b)
   ) <> 2 THEN
-    RAISE EXCEPTION 'Two orders did not reconcile one 550 g filling batch, values, outputs, and explicit 20 g surplus.';
+    RAISE EXCEPTION 'Two orders did not reconcile one 550 g filling batch, costs, outputs, and recovered 20 g surplus.';
   END IF;
   IF (
     SELECT count(*) FROM public.production_order_consumptions AS consumption
@@ -2792,6 +2878,129 @@ BEGIN
     ) AND item.raw_material_id = 'e1420000-0000-4000-8000-000000000002'
   ) <> 0.275 THEN
     RAISE EXCEPTION 'The scaled filling batch did not consume exactly 275 g from each component.';
+  END IF;
+END;
+$test$;
+
+-- Above-recipe incorporation requires a documented manager review before Quality.
+RESET ROLE;
+UPDATE public.production_outputs
+SET quality_status = 'released', unit_cost = 20, total_cost = 11
+WHERE production_order_id = (
+  SELECT production_order_id FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'
+);
+INSERT INTO public.product_lots (
+  id, product_id, lot_number, production_order_id, production_output_id,
+  initial_quantity, quantity, remaining_value, expiration_date, status
+) VALUES (
+  'e1620000-0000-4000-8000-000000000005',
+  'e1200000-0000-4000-8000-000000000007',
+  'LFC-OVERCONSUMPTION-SOURCE',
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'),
+  (SELECT id FROM public.production_outputs WHERE production_order_id = (
+    SELECT production_order_id FROM public.production_order_lifecycle_operations
+    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'
+  )),
+  0.55, 0.55, 11, CURRENT_DATE + 30, 'available'
+);
+SET LOCAL ROLE authenticated;
+SELECT public.create_production_order_draft(
+  'e1300000-0000-4000-8000-000000000010', 1,
+  'Prepared filling over-recipe approval', 'e1500000-0000-4000-8000-000000000062'
+);
+SELECT public.transition_production_order_lifecycle(
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'),
+  'release', NULL, 'e1500000-0000-4000-8000-000000000063'
+);
+SELECT public.start_production_order_with_measured_product_withdrawals(
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'),
+  '[{"productId":"e1200000-0000-4000-8000-000000000007","quantity":0.52}]'::jsonb,
+  'e1500000-0000-4000-8000-000000000064'
+);
+SELECT public.confirm_production_order_product_lot_withdrawals(
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'),
+  ARRAY[(SELECT id FROM public.production_order_product_lot_reservations
+    WHERE production_order_id = (SELECT production_order_id
+      FROM public.production_order_lifecycle_operations
+      WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'))],
+  'e1500000-0000-4000-8000-000000000065'
+);
+SELECT public.complete_production_order_with_mass_lot_yield(
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'),
+  1, 0, NULL,
+  '[{"product_lot_id":"e1620000-0000-4000-8000-000000000005","surplus_quantity":0}]'::jsonb,
+  'e1500000-0000-4000-8000-000000000066'
+);
+RESET ROLE;
+DO $test$
+DECLARE
+  order_id uuid;
+  rejected boolean := false;
+BEGIN
+  SELECT production_order_id INTO order_id FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062';
+  BEGIN
+    UPDATE public.production_outputs SET quality_status = 'released'
+    WHERE production_order_id = order_id;
+  EXCEPTION WHEN check_violation THEN
+    rejected := true;
+  END;
+  IF NOT rejected OR NOT EXISTS (
+    SELECT 1 FROM public.production_order_items
+    WHERE production_order_id = order_id AND planned_quantity = 0.5
+      AND consumed_quantity = 0.52
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.production_order_product_lot_reservations
+    WHERE production_order_id = order_id AND reserved_quantity = 0.52
+      AND consumed_quantity = 0.52 AND surplus_quantity = 0
+      AND reserved_value = 10.4 AND consumed_value = 10.4
+  ) THEN
+    RAISE EXCEPTION 'Quality release did not block the unreviewed 20 g over-recipe incorporation.';
+  END IF;
+END;
+$test$;
+SET LOCAL ROLE authenticated;
+SELECT public.approve_production_intermediate_overconsumption(
+  (SELECT id FROM public.production_order_items WHERE production_order_id = (
+    SELECT production_order_id FROM public.production_order_lifecycle_operations
+    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'
+  )),
+  'Jefe de Producción aprobó 20 g extra incorporados tras revisar el pesaje.',
+  'e1500000-0000-4000-8000-000000000067'
+);
+SELECT public.approve_production_intermediate_overconsumption(
+  (SELECT id FROM public.production_order_items WHERE production_order_id = (
+    SELECT production_order_id FROM public.production_order_lifecycle_operations
+    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'
+  )),
+  'Jefe de Producción aprobó 20 g extra incorporados tras revisar el pesaje.',
+  'e1500000-0000-4000-8000-000000000067'
+);
+RESET ROLE;
+UPDATE public.production_outputs SET quality_status = 'released'
+WHERE production_order_id = (
+  SELECT production_order_id FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'
+);
+DO $test$
+DECLARE
+  order_id uuid;
+BEGIN
+  SELECT production_order_id INTO order_id FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062';
+  IF (SELECT count(*) FROM public.production_intermediate_consumption_reviews
+      WHERE production_order_id = order_id AND recipe_quantity = 0.5
+        AND incorporated_quantity = 0.52
+        AND reviewed_by = 'e1100000-0000-4000-8000-000000000001') <> 1
+    OR NOT EXISTS (SELECT 1 FROM public.production_outputs
+      WHERE production_order_id = order_id AND quality_status = 'released') THEN
+    RAISE EXCEPTION 'The reviewed over-recipe incorporation was not audited once before Quality release.';
   END IF;
 END;
 $test$;

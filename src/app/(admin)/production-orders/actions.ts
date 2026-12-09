@@ -533,3 +533,71 @@ export async function disposeMassSurplusAsWaste(
   );
   revalidatePath('/production-orders');
 }
+
+export async function returnIntermediateSurplusToSourceLot(
+  reservationId: string,
+  formData: FormData,
+): Promise<void> {
+  const { supabase } = await requireTypedAuthorizedAction(
+    PERMISSIONS.PRODUCTION_ORDER_COMPLETE,
+  );
+  const evidence = formData.get('conservation_evidence');
+  if (typeof evidence !== 'string' || !evidence.trim()) {
+    throw new Error('Registra evidencia positiva de conservación para devolver el sobrante.');
+  }
+  const { error } = await supabase.rpc(
+    'return_production_intermediate_surplus_to_source_lot',
+    { p_reservation_id: reservationId, p_conservation_evidence: evidence.trim() },
+  );
+  if (error) throw new Error(error.message);
+  revalidatePath('/production-orders');
+  revalidatePath('/qa');
+}
+
+export async function recordIntermediateSurplusUnresolved(
+  reservationId: string,
+  formData: FormData,
+): Promise<void> {
+  const { supabase } = await requireTypedAuthorizedAction(
+    PERMISSIONS.PRODUCTION_ORDER_COMPLETE,
+  );
+  const reason = formData.get('reason');
+  if (typeof reason !== 'string' || !reason.trim()) {
+    throw new Error('Registra el motivo de la diferencia pendiente.');
+  }
+  const { error } = await supabase.rpc(
+    'record_production_intermediate_surplus_unresolved',
+    { p_reservation_id: reservationId, p_reason: reason.trim() },
+  );
+  if (error) throw new Error(error.message);
+  revalidatePath('/production-orders');
+  revalidatePath('/qa');
+}
+
+export async function approveIntermediateOverconsumption(
+  productionOrderItemId: string,
+  formData: FormData,
+): Promise<void> {
+  const { supabase } = await requireTypedAuthorizedAction(
+    PERMISSIONS.PRODUCTION_ORDER_COMPLETE,
+  );
+  const reason = formData.get('reason');
+  const idempotencyKey = formData.get('idempotency_key');
+  if (typeof reason !== 'string' || !reason.trim()) {
+    throw new Error('El Jefe de Producción debe documentar el motivo de la aprobación.');
+  }
+  if (typeof idempotencyKey !== 'string' || !idempotencyKey.trim()) {
+    throw new Error('La clave de la revisión no es válida.');
+  }
+  const { error } = await supabase.rpc(
+    'approve_production_intermediate_overconsumption',
+    {
+      p_production_order_item_id: productionOrderItemId,
+      p_reason: reason.trim(),
+      p_idempotency_key: idempotencyKey,
+    },
+  );
+  if (error) throw new Error(error.message);
+  revalidatePath('/production-orders');
+  revalidatePath('/qa');
+}

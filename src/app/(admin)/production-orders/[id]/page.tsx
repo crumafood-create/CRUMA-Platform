@@ -19,6 +19,9 @@ import {
   confirmProductionOrderProductLotWithdrawalsAction,
   cancelProductionOrder,
   disposeMassSurplusAsWaste,
+  returnIntermediateSurplusToSourceLot,
+  recordIntermediateSurplusUnresolved,
+  approveIntermediateOverconsumption,
 } from '../actions';
 
 
@@ -87,6 +90,16 @@ function getStatusLabel(status: string): string {
       return 'Cancelada';
     default:
       return status;
+  }
+}
+
+function getSurplusDispositionLabel(disposition: string | null): string {
+  switch (disposition) {
+    case 'returned_to_source': return 'Devuelto al lote original';
+    case 'waste': return 'Merma documentada';
+    case 'reuse': return 'Reutilizado en otra orden';
+    case 'unresolved': return 'Diferencia sin resolver';
+    default: return 'Pendiente de decisión';
   }
 }
 
@@ -214,12 +227,19 @@ export default async function ProductionOrderPage({
     lotNumber: string;
     productId: string;
     quantity: number;
+    expirationDate: string | null;
     disposition: string | null;
+    dispositionReason: string | null;
   }> = [];
+  let overconsumptionReviewByItem = new Map<string, {
+    reason: string;
+    reviewed_at: string;
+    reviewed_by: string;
+  }>();
 
   const { data: orderMassReservations, error: orderMassReservationsError } = await supabase
     .from('production_order_product_lot_reservations')
-    .select('id, product_lot_id, reserved_quantity, surplus_quantity, surplus_disposition, withdrawal_status')
+    .select('id, production_order_item_id, product_lot_id, reserved_quantity, surplus_quantity, surplus_disposition, surplus_disposition_reason, withdrawal_status')
     .eq('production_order_id', order.id)
     .order('product_lot_id');
   if (orderMassReservationsError) {
@@ -227,7 +247,7 @@ export default async function ProductionOrderPage({
   }
   const orderLotIds = (orderMassReservations ?? []).map((row) => row.product_lot_id);
   const { data: orderLotRows, error: orderLotRowsError } = orderLotIds.length
-    ? await supabase.from('product_lots').select('id, lot_number, product_id').in('id', orderLotIds)
+    ? await supabase.from('product_lots').select('id, lot_number, product_id, expiration_date').in('id', orderLotIds)
     : { data: [], error: null };
   if (orderLotRowsError) throw new Error('No fue posible consultar los lotes de producto intermedio.');
   const orderLotById = new Map((orderLotRows ?? []).map((lot) => [lot.id, lot]));
@@ -239,7 +259,9 @@ export default async function ProductionOrderPage({
           lotNumber: lot.lot_number,
           productId: lot.product_id,
           quantity: Number(row.surplus_quantity),
+          expirationDate: lot.expiration_date,
           disposition: row.surplus_disposition,
+          dispositionReason: row.surplus_disposition_reason,
         }]
       : [];
   });
@@ -326,6 +348,15 @@ export default async function ProductionOrderPage({
         : 'Unidad base no disponible',
       familySlug: product.family_id ? familySlugs.get(product.family_id) ?? null : null,
     }));
+    const { data: reviewRows, error: reviewError } = await supabase
+      .from('production_intermediate_consumption_reviews')
+      .select('production_order_item_id, reason, reviewed_at, reviewed_by')
+      .eq('production_order_id', order.id);
+    if (reviewError) throw new Error('No fue posible consultar la revisión de sobreconsumo.');
+    overconsumptionReviewByItem = new Map((reviewRows ?? []).map((review) => [
+      review.production_order_item_id,
+      { reason: review.reason, reviewed_at: review.reviewed_at, reviewed_by: review.reviewed_by },
+    ]));
     const lotRows = (lots ?? []) as unknown as Array<{
       id: string | null;
       product_id: string | null;
@@ -613,6 +644,36 @@ export default async function ProductionOrderPage({
                       Faltante para completar: {stockStatus.shortageQuantity} {massProduct?.unitLabel ?? ''}
                     </div> : null}
                   </div>
+                  {order.production_status === 'completed'
+                    && massProduct?.familySlug === 'ingredientes-preparados'
+                    && consumed > required ? (() => {
+                      const review = overconsumptionReviewByItem.get(item.id);
+                      const excess = Number((consumed - required).toFixed(4));
+                      return (
+                        <div className={`mt-3 rounded border p-3 text-sm ${review ? 'border-green-300 bg-green-50' : 'border-amber-300 bg-amber-50'}`}>
+                          <p className="font-semibold">
+                            Sobreconsumo incorporado: {excess} {massProduct.unitLabel} por encima de receta.
+                          </p>
+                          {review ? (
+                            <p className="mt-1">
+                              Revisado por cuenta administradora del Jefe de Producción · {new Date(review.reviewed_at).toLocaleString('es-MX')} · {review.reason}
+                            </p>
+                          ) : (
+                            <form action={approveIntermediateOverconsumption.bind(null, item.id)} className="mt-3 grid gap-2">
+                              <label>
+                                Motivo y decisión del Jefe de Producción
+                                <textarea name="reason" required maxLength={500} rows={2} className="mt-1 block w-full rounded border px-3 py-2" />
+                              </label>
+                              <input name="idempotency_key" type="hidden" value={crypto.randomUUID()} />
+                              <button type="submit" className="justify-self-start rounded border border-amber-700 px-3 py-2 text-amber-900">
+                                Registrar revisión del Jefe de Producción
+                              </button>
+                              <p className="text-amber-900">Calidad no puede liberar el lote hasta que se revise este sobreconsumo.</p>
+                            </form>
+                          )}
+                        </div>
+                      );
+                    })() : null}
                 </div>
               );
             })}
@@ -900,9 +961,37 @@ export default async function ProductionOrderPage({
             {sourceMassSurpluses.map((surplus) => (
               <div key={surplus.reservationId} className="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 pt-3">
                 <span>
-                   Lote {surplus.lotNumber}: {surplus.quantity.toFixed(4)} {massProducts.find((product) => product.id === surplus.productId)?.unitLabel ?? 'unidad base no disponible'} · {surplus.disposition ?? 'Pendiente de destino'}
+                  Lote {surplus.lotNumber}: {surplus.quantity.toFixed(4)} {massProducts.find((product) => product.id === surplus.productId)?.unitLabel ?? 'unidad base no disponible'} · {getSurplusDispositionLabel(surplus.disposition)}
+                  {surplus.expirationDate ? ` · caducidad original ${new Date(`${surplus.expirationDate}T00:00:00`).toLocaleDateString('es-MX')}` : ''}
+                  {surplus.dispositionReason ? <span className="block text-sm text-gray-700">Registro: {surplus.dispositionReason}</span> : null}
                 </span>
-                {!surplus.disposition && (
+                {massProducts.find((product) => product.id === surplus.productId)?.familySlug === 'ingredientes-preparados'
+                  && (surplus.disposition === null || surplus.disposition === 'unresolved') && (
+                  <div className="grid w-full gap-3 rounded border border-amber-200 bg-white p-3 md:max-w-xl">
+                    <p className="text-sm text-amber-900">El destino sigue pendiente. Calidad no puede liberar mientras no se resuelva.</p>
+                    <form action={returnIntermediateSurplusToSourceLot.bind(null, surplus.reservationId)} className="grid gap-2">
+                      <label className="text-sm">
+                        Evidencia positiva de conservación
+                        <textarea name="conservation_evidence" required maxLength={500} rows={2} placeholder="Folio, fecha/hora, lectura y comparación con la especificación aprobada" className="mt-1 block w-full rounded border px-3 py-2" />
+                      </label>
+                      <button type="submit" className="justify-self-start rounded border border-green-700 px-3 py-2 text-green-800">
+                        Devolver al lote original conservando su caducidad
+                      </button>
+                    </form>
+                    <form action={disposeMassSurplusAsWaste.bind(null, surplus.reservationId)} className="flex flex-wrap gap-2">
+                      <input name="reason" required maxLength={500} placeholder="Motivo del descarte" className="rounded border px-2 py-1" />
+                      <button type="submit" className="rounded border border-amber-700 px-3 py-1 text-amber-900">Registrar descarte como merma</button>
+                    </form>
+                    {surplus.disposition === null && (
+                      <form action={recordIntermediateSurplusUnresolved.bind(null, surplus.reservationId)} className="grid gap-2">
+                        <input name="reason" required maxLength={500} placeholder="Qué falta investigar" className="rounded border px-2 py-1" />
+                        <button type="submit" className="justify-self-start rounded border border-red-700 px-3 py-1 text-red-800">Registrar diferencia sin resolver</button>
+                      </form>
+                    )}
+                  </div>
+                )}
+                {!surplus.disposition
+                  && massProducts.find((product) => product.id === surplus.productId)?.familySlug !== 'ingredientes-preparados' && (
                   <form action={disposeMassSurplusAsWaste.bind(null, surplus.reservationId)} className="flex flex-wrap gap-2">
                     <input name="reason" required maxLength={500} placeholder="Motivo de merma" className="rounded border px-2 py-1" />
                     <button type="submit" className="rounded border border-amber-700 px-3 py-1 text-amber-900">

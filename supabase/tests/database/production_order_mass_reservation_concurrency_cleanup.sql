@@ -1,3 +1,12 @@
+DELETE FROM public.inventory_movements
+WHERE reference_type = 'production_intermediate_surplus_return'
+  AND reference_id IN (
+    SELECT id FROM public.production_order_product_lot_reservations
+    WHERE production_order_id = (
+      SELECT production_order_id FROM public.production_order_lifecycle_operations
+      WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000008'
+    )
+  );
 DELETE FROM public.production_order_product_lot_reservations
 WHERE production_order_id IN (
   SELECT production_order_id
@@ -14,7 +23,10 @@ WHERE idempotency_key IN (
   'e1860000-0000-4000-8000-00000000000e'
 );
 DELETE FROM public.product_lots
-WHERE id = 'e1880000-0000-4000-8000-000000000001';
+WHERE id IN (
+  'e1880000-0000-4000-8000-000000000001',
+  'e1880000-0000-4000-8000-000000000002'
+);
 DELETE FROM public.production_mass_output_completion_operations
 WHERE idempotency_key = 'e1860000-0000-4000-8000-00000000000c';
 DELETE FROM public.production_outputs

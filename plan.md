@@ -1085,3 +1085,7 @@ CI #4484 passed build, Storybook, expired-lot atomicity, and the shared 550 g co
 - CI #4486 encontró una referencia a storage_condition inexistente en product_lots. Esta corrección elimina esa lectura y corrige los fixtures; CI completo del nuevo head queda pendiente.
 
 - El cleanup de concurrencia elimina primero los productos de prueba que referencian la ubicación habitual y después la ubicación, respetando la FK del catálogo.
+
+### Condición aprobada persistida para devoluciones de relleno
+
+La ubicación física puede reclasificarse después de que un lote se agote, así que su clasificación actual no basta como evidencia histórica. La migración `20261231030000_persist_product_lot_approved_storage_condition.sql` añade una condición aprobada nullable: los lotes nuevos la capturan desde su destino clasificado al insertarse, y la liberación de preparaciones la guarda desde la decisión explícita de Calidad. Los registros existentes quedan NULL, sin backfill ni inferencias; una devolución a un lote sin evidencia o cuya ubicación ya no coincida se rechaza bajo bloqueo, conservando saldo, valor, movimiento y disposición. La regresión cambia a seco una ubicación de uso preparado después de agotar el lote refrigerado y comprueba el rechazo atómico.

@@ -2880,6 +2880,77 @@ BEGIN
   END IF;
 END;
 $test$;
+RESET ROLE;
+UPDATE public.product_lots
+SET quantity = 0, remaining_value = 0, status = 'depleted'
+WHERE id = 'e1620000-0000-4000-8000-000000000004';
+UPDATE public.inventory_locations
+SET storage_condition = 'dry'
+WHERE id = 'e1670000-0000-4000-8000-000000000001';
+SET LOCAL ROLE authenticated;
+DO $test$
+DECLARE
+  reservation_id uuid;
+  rejected boolean := false;
+  rejection_message text;
+  movement_count_before integer;
+BEGIN
+  SELECT id INTO reservation_id
+  FROM public.production_order_product_lot_reservations
+  WHERE production_order_id = (
+    SELECT production_order_id FROM public.production_order_lifecycle_operations
+    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'
+  );
+  SELECT count(*)::integer INTO movement_count_before
+  FROM public.inventory_movements
+  WHERE reference_type = 'production_intermediate_surplus_return'
+    AND reference_id = reservation_id;
+  BEGIN
+    PERFORM public.return_production_intermediate_surplus_to_source_lot(
+      reservation_id,
+      'folio=QA-SIM-FILL-02; fecha/hora=2026-12-09 10:05; lectura=4 C; especificación=2-5 C'
+    );
+  EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS rejection_message = MESSAGE_TEXT;
+    rejected := rejection_message LIKE '%condición aprobada%'
+      AND rejection_message LIKE '%ubicación%';
+  END;
+  IF NOT rejected
+    OR NOT EXISTS (
+      SELECT 1 FROM public.product_lots
+      WHERE id = 'e1620000-0000-4000-8000-000000000004'
+        AND approved_storage_condition = 'refrigerated'
+        AND inventory_location_id = 'e1670000-0000-4000-8000-000000000001'
+        AND quantity = 0 AND remaining_value = 0 AND status = 'depleted'
+    )
+    OR NOT EXISTS (
+      SELECT 1 FROM public.inventory_locations
+      WHERE id = 'e1670000-0000-4000-8000-000000000001'
+        AND location_use = 'prepared_ingredient'
+        AND storage_condition = 'dry'
+        AND is_active IS TRUE
+    )
+    OR NOT EXISTS (
+      SELECT 1 FROM public.production_order_product_lot_reservations
+      WHERE id = reservation_id
+        AND surplus_disposition = 'unresolved'
+        AND surplus_destination_product_lot_id IS NULL
+    )
+    OR (SELECT count(*) FROM public.inventory_movements
+      WHERE reference_type = 'production_intermediate_surplus_return'
+        AND reference_id = reservation_id) <> movement_count_before THEN
+    RAISE EXCEPTION 'A refrigerated filling surplus was returned to a dry location or partially changed inventory.';
+  END IF;
+END;
+$test$;
+RESET ROLE;
+UPDATE public.inventory_locations
+SET storage_condition = 'refrigerated'
+WHERE id = 'e1670000-0000-4000-8000-000000000001';
+UPDATE public.product_lots
+SET quantity = 0.03, remaining_value = 0.6, status = 'available'
+WHERE id = 'e1620000-0000-4000-8000-000000000004';
+SET LOCAL ROLE authenticated;
 SELECT public.return_production_intermediate_surplus_to_source_lot(
   (SELECT id FROM public.production_order_product_lot_reservations
    WHERE production_order_id = (SELECT production_order_id

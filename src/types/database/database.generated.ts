@@ -5170,6 +5170,7 @@ export type Database = {
       }
       product_lots: {
         Row: {
+          approved_storage_condition: string | null
           created_at: string
           expiration_date: string | null
           id: string
@@ -5189,6 +5190,7 @@ export type Database = {
           warehouse_id: string | null
         }
         Insert: {
+          approved_storage_condition?: string | null
           created_at?: string
           expiration_date?: string | null
           id?: string
@@ -5208,6 +5210,7 @@ export type Database = {
           warehouse_id?: string | null
         }
         Update: {
+          approved_storage_condition?: string | null
           created_at?: string
           expiration_date?: string | null
           id?: string

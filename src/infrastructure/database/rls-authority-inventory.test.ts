@@ -10,18 +10,18 @@ describe('inventario de autoridad RLS', () => {
   const summary = summarizeRlsDependencies();
 
   it('reconstruye las políticas vigentes sin perder su tabla', () => {
-    expect(policies).toHaveLength(226);
+    expect(policies).toHaveLength(227);
     expect(summary).toEqual({
-      policies: 226,
+      policies: 227,
       authority: {
-        is_admin_exclusive: 63,
+        is_admin_exclusive: 64,
         mixed: 0,
         not_is_admin: 163,
       },
       openReads: 35,
       openWrites: 13,
       missingReads: [],
-      functionGuards: 111,
+      functionGuards: 115,
       anonWriteGrants: 136,
       authenticatedWriteGrants: 139,
     });
@@ -84,6 +84,18 @@ describe('inventario de autoridad RLS', () => {
         }),
       );
     }
+  });
+
+  it('limita las revisiones de sobreconsumo a lectura administrativa', () => {
+    expect(policies).toContainEqual(
+      expect.objectContaining({
+        table: 'production_intermediate_consumption_reviews',
+        policy: 'production_intermediate_consumption_reviews_admin_read',
+        authority: 'is_admin_exclusive',
+        command: 'select',
+        open: false,
+      }),
+    );
   });
 
   it('separa la lectura abierta de almacenes de su escritura administrativa', () => {

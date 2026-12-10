@@ -5900,6 +5900,74 @@ export type Database = {
           },
         ]
       }
+      production_intermediate_consumption_reviews: {
+        Row: {
+          created_at: string
+          id: string
+          idempotency_key: string
+          incorporated_quantity: number
+          production_order_id: string
+          production_order_item_id: string
+          reason: string
+          recipe_quantity: number
+          reviewed_at: string
+          reviewed_by: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          idempotency_key: string
+          incorporated_quantity: number
+          production_order_id: string
+          production_order_item_id: string
+          reason: string
+          recipe_quantity: number
+          reviewed_at?: string
+          reviewed_by: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          idempotency_key?: string
+          incorporated_quantity?: number
+          production_order_id?: string
+          production_order_item_id?: string
+          reason?: string
+          recipe_quantity?: number
+          reviewed_at?: string
+          reviewed_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_intermediate_consumpti_production_order_item_id_fkey"
+            columns: ["production_order_item_id"]
+            isOneToOne: true
+            referencedRelation: "production_order_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_re_production_order_id_fkey"
+            columns: ["production_order_id"]
+            isOneToOne: false
+            referencedRelation: "production_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_reviews_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "dashboard_top_customers"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_reviews_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       production_lines: {
         Row: {
           created_at: string
@@ -6674,67 +6742,6 @@ export type Database = {
             columns: ["product_lot_id"]
             isOneToOne: false
             referencedRelation: "product_lots"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      production_intermediate_consumption_reviews: {
-        Row: {
-          id: string
-          idempotency_key: string
-          production_order_id: string
-          production_order_item_id: string
-          recipe_quantity: number
-          incorporated_quantity: number
-          reason: string
-          reviewed_by: string
-          reviewed_at: string
-          created_at: string
-        }
-        Insert: {
-          id?: string
-          idempotency_key: string
-          production_order_id: string
-          production_order_item_id: string
-          recipe_quantity: number
-          incorporated_quantity: number
-          reason: string
-          reviewed_by: string
-          reviewed_at?: string
-          created_at?: string
-        }
-        Update: {
-          id?: string
-          idempotency_key?: string
-          production_order_id?: string
-          production_order_item_id?: string
-          recipe_quantity?: number
-          incorporated_quantity?: number
-          reason?: string
-          reviewed_by?: string
-          reviewed_at?: string
-          created_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "production_intermediate_consumption_reviews_production_order_id_fkey"
-            columns: ["production_order_id"]
-            isOneToOne: false
-            referencedRelation: "production_orders"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "production_intermediate_consumption_reviews_production_order_item_id_fkey"
-            columns: ["production_order_item_id"]
-            isOneToOne: false
-            referencedRelation: "production_order_items"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "production_intermediate_consumption_reviews_reviewed_by_fkey"
-            columns: ["reviewed_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -10123,6 +10130,14 @@ export type Database = {
         }
         Returns: string
       }
+      approve_production_intermediate_overconsumption: {
+        Args: {
+          p_idempotency_key: string
+          p_production_order_item_id: string
+          p_reason: string
+        }
+        Returns: string
+      }
       calculate_production_cost: {
         Args: {
           p_labor_cost: number
@@ -10330,22 +10345,6 @@ export type Database = {
         Returns: string
       }
       dispose_production_mass_surplus_as_waste: {
-        Args: { p_reason: string; p_reservation_id: string }
-        Returns: string
-      }
-      approve_production_intermediate_overconsumption: {
-        Args: {
-          p_idempotency_key: string
-          p_production_order_item_id: string
-          p_reason: string
-        }
-        Returns: string
-      }
-      return_production_intermediate_surplus_to_source_lot: {
-        Args: { p_conservation_evidence: string; p_reservation_id: string }
-        Returns: string
-      }
-      record_production_intermediate_surplus_unresolved: {
         Args: { p_reason: string; p_reservation_id: string }
         Returns: string
       }
@@ -10565,6 +10564,10 @@ export type Database = {
         }
         Returns: string
       }
+      record_production_intermediate_surplus_unresolved: {
+        Args: { p_reason: string; p_reservation_id: string }
+        Returns: string
+      }
       record_quality_inspection: {
         Args: {
           p_criteria: Json
@@ -10641,6 +10644,10 @@ export type Database = {
       }
       retain_prepared_ingredient_for_storage_correction: {
         Args: { p_inspection_id: string; p_reason: string }
+        Returns: string
+      }
+      return_production_intermediate_surplus_to_source_lot: {
+        Args: { p_conservation_evidence: string; p_reservation_id: string }
         Returns: string
       }
       settle_production_cost: {

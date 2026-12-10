@@ -2595,7 +2595,12 @@ BEGIN
     OR NOT EXISTS (SELECT 1 FROM public.product_lots
       WHERE id = 'e1620000-0000-4000-8000-000000000004'
         AND quantity = 0.55 AND remaining_value = 0.6) THEN
-    RAISE EXCEPTION 'Order B reserved filling beyond the remaining 30 g before surplus disposition.';
+    RAISE EXCEPTION 'Order B reservation regression failed: rejected=%, reservations=%, lot=%.',
+      rejected,
+      (SELECT count(*) FROM public.production_order_product_lot_reservations
+       WHERE production_order_id = order_b),
+      (SELECT jsonb_build_object('quantity', quantity, 'remaining_value', remaining_value)
+       FROM public.product_lots WHERE id = 'e1620000-0000-4000-8000-000000000004');
   END IF;
 END;
 $test$;

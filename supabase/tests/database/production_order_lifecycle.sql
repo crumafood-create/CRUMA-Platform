@@ -2952,8 +2952,24 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     rejected := true;
   END;
-  IF NOT rejected
-    OR EXISTS (SELECT 1 FROM public.production_order_product_lot_withdrawal_operations
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'An expired reserved lot was accepted for physical withdrawal.';
+  END IF;
+END;
+$test$;
+RESET ROLE;
+DO $test$
+DECLARE
+  order_b uuid;
+  reservation_id uuid;
+BEGIN
+  SELECT production_order_id INTO order_b
+  FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049';
+  SELECT id INTO reservation_id
+  FROM public.production_order_product_lot_reservations
+  WHERE production_order_id = order_b;
+  IF EXISTS (SELECT 1 FROM public.production_order_product_lot_withdrawal_operations
         WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000057')
     OR (SELECT quantity FROM public.product_lots
         WHERE id = 'e1620000-0000-4000-8000-000000000004') <> 0.03
@@ -2963,7 +2979,6 @@ BEGIN
   END IF;
 END;
 $test$;
-RESET ROLE;
 UPDATE public.product_lots
 SET expiration_date = CURRENT_DATE + 30
 WHERE id = 'e1620000-0000-4000-8000-000000000004';

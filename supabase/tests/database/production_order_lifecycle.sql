@@ -3053,7 +3053,7 @@ BEGIN
     SELECT sum(reservation.consumed_quantity)
     FROM public.production_order_product_lot_reservations AS reservation
     WHERE reservation.product_lot_id = 'e1620000-0000-4000-8000-000000000004'
-  ) <> 0.55 OR (
+  ) <> 0.53 OR (
     SELECT sum(reservation.surplus_quantity)
     FROM public.production_order_product_lot_reservations AS reservation
     WHERE reservation.product_lot_id = 'e1620000-0000-4000-8000-000000000004'

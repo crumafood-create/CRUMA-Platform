@@ -1083,3 +1083,5 @@ CI #4484 passed build, Storybook, expired-lot atomicity, and the shared 550 g co
 - El guard de devolución requiere política configurada y ubicación activa compatible. Si falta cualquiera, el sobrante permanece apartado.
 - Los fixtures de ciclo y concurrencia configuran la política en el producto y ubicaciones clasificadas; no agregan campos ficticios a lotes ni materias primas auxiliares.
 - CI #4486 encontró una referencia a storage_condition inexistente en product_lots. Esta corrección elimina esa lectura y corrige los fixtures; CI completo del nuevo head queda pendiente.
+
+- El cleanup de concurrencia elimina primero los productos de prueba que referencian la ubicación habitual y después la ubicación, respetando la FK del catálogo.

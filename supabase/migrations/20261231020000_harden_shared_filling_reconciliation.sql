@@ -492,6 +492,7 @@ BEGIN
   WHERE product.id = source_lot.product_id
   FOR SHARE;
   IF NOT FOUND OR product_row.default_storage_use IS DISTINCT FROM 'prepared_ingredient'
+    OR product_row.required_storage_condition IS NULL
     OR product_row.required_storage_condition NOT IN ('dry', 'refrigerated')
     OR product_row.default_inventory_location_id IS NULL THEN
     RAISE EXCEPTION 'El producto intermedio no tiene una política de almacenamiento aprobada.'

@@ -2590,6 +2590,21 @@ FROM public.production_order_items AS item
 WHERE item.production_order_id = (SELECT production_order_id
   FROM public.production_order_lifecycle_operations
   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048');
+SELECT count(*) AS requested_count,
+  (SELECT count(*) FROM public.production_order_items AS item
+   WHERE item.production_order_id = (SELECT production_order_id
+     FROM public.production_order_lifecycle_operations
+     WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048')
+     AND item.product_id IS NOT NULL) AS item_count,
+  (SELECT count(*) FROM jsonb_to_recordset(
+    '[{"productId":"e1200000-0000-4000-8000-000000000011","quantity":0.52}]'::jsonb
+  ) AS input("productId" uuid, quantity numeric)
+  LEFT JOIN public.production_order_items AS item
+    ON item.production_order_id = (SELECT production_order_id
+      FROM public.production_order_lifecycle_operations
+      WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048')
+    AND item.product_id = input."productId"
+  WHERE item.id IS NULL) AS unmatched_count;
 SELECT public.start_production_order_with_measured_product_withdrawals(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),

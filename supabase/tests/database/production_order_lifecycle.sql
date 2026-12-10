@@ -1733,7 +1733,7 @@ INSERT INTO public.products (
 )
 SELECT
   'e1200000-0000-4000-8000-000000000007',
-  'lifecycle-ham-cheese-filling', 'LFC-FILL-HC',
+  'lifecycle-ham-cheese-filling', 'RELL-50-50-JAM-QUESO',
   'Lifecycle Ham Cheese Filling', 'active',
   family.category_id, family.id,
   'e1210000-0000-4000-8000-000000000001'
@@ -1832,6 +1832,56 @@ BEGIN
     WHERE production_order_id = order_id
   ) <> 1 THEN
     RAISE EXCEPTION 'Prepared-ingredient completion did not create one pending kg output.';
+  END IF;
+END;
+$test$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT public.create_production_order_draft(
+  'e1300000-0000-4000-8000-000000000009', 0.1,
+  'Reject unequal measured filling components',
+  'e1500000-0000-4000-8000-000000000073'
+);
+RESET ROLE;
+UPDATE public.production_orders
+SET production_status = 'in_progress'
+WHERE id = (SELECT production_order_id
+  FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000073');
+WITH ranked_items AS (
+  SELECT id, row_number() OVER (ORDER BY raw_material_id) AS component_number
+  FROM public.production_order_items
+  WHERE production_order_id = (SELECT production_order_id
+    FROM public.production_order_lifecycle_operations
+    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000073')
+)
+UPDATE public.production_order_items AS item
+SET consumed_quantity = CASE WHEN ranked.component_number = 1 THEN 0.04 ELSE 0.06 END,
+    status = 'completed'
+FROM ranked_items AS ranked
+WHERE item.id = ranked.id;
+SET LOCAL ROLE authenticated;
+DO $test$
+DECLARE
+  order_id uuid;
+  rejected boolean := false;
+BEGIN
+  SELECT production_order_id INTO order_id
+  FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000073';
+  BEGIN
+    PERFORM public.complete_production_order_with_mass_output(
+      order_id, 0.1, 'e1500000-0000-4000-8000-000000000074'
+    );
+  EXCEPTION WHEN check_violation THEN
+    rejected := true;
+  END;
+  IF NOT rejected
+    OR (SELECT production_status FROM public.production_orders WHERE id = order_id)
+      <> 'in_progress'
+    OR EXISTS (SELECT 1 FROM public.production_outputs
+      WHERE production_order_id = order_id) THEN
+    RAISE EXCEPTION 'A 50/50 filling batch closed with unequal incorporated ham and cheese.';
   END IF;
 END;
 $test$;
@@ -2507,6 +2557,31 @@ INSERT INTO public.product_lots (
   )),
   0.55, 0.55, 11, CURRENT_DATE + 30, 'available'
 );
+INSERT INTO public.inventory_locations (
+  id, slug, name, is_active, location_use, storage_condition
+) VALUES (
+  'e1670000-0000-4000-8000-000000000001',
+  'lifecycle-shared-filling-location', 'Lifecycle Shared Filling Location',
+  true, 'prepared_ingredient', 'refrigerated'
+), (
+  'e1670000-0000-4000-8000-000000000002',
+  'lifecycle-incompatible-filling-location', 'Lifecycle Incompatible Filling Location',
+  true, 'raw_material', 'refrigerated'
+);
+INSERT INTO public.raw_materials (
+  id, slug, internal_code, name, unit_of_measure_id, current_stock,
+  average_cost, last_cost, is_active, prepared_product_id,
+  required_storage_condition, default_storage_use, default_inventory_location_id
+) VALUES (
+  'e1420000-0000-4000-8000-000000000003',
+  'lifecycle-shared-filling-product', 'LFC-SHARED-FILL-POLICY',
+  'Lifecycle Shared Filling Product', 'e1210000-0000-4000-8000-000000000001',
+  0, 0, 0, true, 'e1200000-0000-4000-8000-000000000011',
+  'refrigerated', 'prepared_ingredient', 'e1670000-0000-4000-8000-000000000001'
+);
+UPDATE public.product_lots
+SET inventory_location_id = 'e1670000-0000-4000-8000-000000000001'
+WHERE id = 'e1620000-0000-4000-8000-000000000004';
 
 RESET ROLE;
 INSERT INTO public.products (
@@ -2746,6 +2821,64 @@ BEGIN
   END IF;
 END;
 $test$;
+DO $test$
+DECLARE
+  order_a uuid;
+  rejected boolean := false;
+BEGIN
+  SELECT production_order_id INTO order_a
+  FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048';
+  BEGIN
+    PERFORM public.settle_production_cost(
+      order_a, 0, 0, 'e1500000-0000-4000-8000-000000000072'
+    );
+  EXCEPTION WHEN check_violation THEN
+    rejected := true;
+  END;
+  IF NOT rejected OR EXISTS (
+    SELECT 1 FROM public.production_costs WHERE production_order_id = order_a
+  ) THEN
+    RAISE EXCEPTION 'Production cost was settled before the measured surplus received a documented disposition.';
+  END IF;
+END;
+$test$;
+UPDATE public.product_lots
+SET inventory_location_id = 'e1670000-0000-4000-8000-000000000002'
+WHERE id = 'e1620000-0000-4000-8000-000000000004';
+DO $test$
+DECLARE
+  reservation_id uuid;
+  rejected boolean := false;
+BEGIN
+  SELECT id INTO reservation_id
+  FROM public.production_order_product_lot_reservations
+  WHERE production_order_id = (
+    SELECT production_order_id FROM public.production_order_lifecycle_operations
+    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'
+  );
+  BEGIN
+    PERFORM public.return_production_intermediate_surplus_to_source_lot(
+      reservation_id, 'folio=QA-SIM-FILL-01; fecha/hora=2026-12-09 10:00; lectura=4 C; especificación=2-5 C'
+    );
+  EXCEPTION WHEN check_violation THEN
+    rejected := true;
+  END;
+  IF NOT rejected
+    OR (SELECT quantity FROM public.product_lots
+        WHERE id = 'e1620000-0000-4000-8000-000000000004') <> 0.03
+    OR (SELECT surplus_disposition FROM public.production_order_product_lot_reservations
+        WHERE id = reservation_id) IS DISTINCT FROM 'unresolved'
+    OR EXISTS (SELECT 1 FROM public.inventory_movements
+        WHERE reference_type = 'production_intermediate_surplus_return'
+          AND reference_id = reservation_id) THEN
+    RAISE EXCEPTION 'A surplus return replenished a lot after its location became incompatible.';
+  END IF;
+END;
+$test$;
+UPDATE public.product_lots
+SET inventory_location_id = 'e1670000-0000-4000-8000-000000000001'
+WHERE id = 'e1620000-0000-4000-8000-000000000004';
 SELECT public.return_production_intermediate_surplus_to_source_lot(
   (SELECT id FROM public.production_order_product_lot_reservations
    WHERE production_order_id = (SELECT production_order_id
@@ -2791,6 +2924,42 @@ SELECT public.start_production_order_with_measured_product_withdrawals(
   '[{"productId":"e1200000-0000-4000-8000-000000000011","quantity":0.05}]'::jsonb,
   'e1500000-0000-4000-8000-000000000053'
 );
+UPDATE public.product_lots
+SET expiration_date = CURRENT_DATE - 1
+WHERE id = 'e1620000-0000-4000-8000-000000000004';
+DO $test$
+DECLARE
+  order_b uuid;
+  reservation_id uuid;
+  rejected boolean := false;
+BEGIN
+  SELECT production_order_id INTO order_b
+  FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049';
+  SELECT id INTO reservation_id
+  FROM public.production_order_product_lot_reservations
+  WHERE production_order_id = order_b;
+  BEGIN
+    PERFORM public.confirm_production_order_product_lot_withdrawals(
+      order_b, ARRAY[reservation_id], 'e1500000-0000-4000-8000-000000000057'
+    );
+  EXCEPTION WHEN check_violation THEN
+    rejected := true;
+  END;
+  IF NOT rejected
+    OR EXISTS (SELECT 1 FROM public.production_order_product_lot_withdrawal_operations
+        WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000057')
+    OR (SELECT quantity FROM public.product_lots
+        WHERE id = 'e1620000-0000-4000-8000-000000000004') <> 0.03
+    OR (SELECT withdrawal_status FROM public.production_order_product_lot_reservations
+        WHERE id = reservation_id) <> 'reserved' THEN
+    RAISE EXCEPTION 'An expired reserved lot was physically withdrawn or partially confirmed.';
+  END IF;
+END;
+$test$;
+UPDATE public.product_lots
+SET expiration_date = CURRENT_DATE + 30
+WHERE id = 'e1620000-0000-4000-8000-000000000004';
 SELECT public.confirm_production_order_product_lot_withdrawals(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'),
@@ -2804,8 +2973,25 @@ SELECT public.complete_production_order_with_mass_lot_yield(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'),
   1, 0, NULL,
-  '[{"product_lot_id":"e1620000-0000-4000-8000-000000000004","surplus_quantity":0}]'::jsonb,
+  '[{"product_lot_id":"e1620000-0000-4000-8000-000000000004","surplus_quantity":0.02}]'::jsonb,
   'e1500000-0000-4000-8000-000000000055'
+);
+SELECT public.dispose_production_mass_surplus_as_waste(
+  (SELECT id FROM public.production_order_product_lot_reservations
+   WHERE production_order_id = (SELECT production_order_id
+     FROM public.production_order_lifecycle_operations
+     WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049')),
+  'Merma medida: 20 g descartados durante el trabajo de la orden.'
+);
+SELECT public.settle_production_cost(
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
+  0, 0, 'e1500000-0000-4000-8000-000000000068'
+);
+SELECT public.settle_production_cost(
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'),
+  0, 0, 'e1500000-0000-4000-8000-000000000069'
 );
 DO $test$
 DECLARE
@@ -2830,9 +3016,10 @@ BEGIN
     SELECT 1 FROM public.production_order_product_lot_reservations
     WHERE production_order_id = order_b
       AND product_lot_id = 'e1620000-0000-4000-8000-000000000004'
-      AND reserved_quantity = 0.05 AND consumed_quantity = 0.05
-      AND surplus_quantity = 0 AND reserved_value = 1
-      AND consumed_value = 1 AND surplus_value = 0
+      AND reserved_quantity = 0.05 AND consumed_quantity = 0.03
+      AND surplus_quantity = 0.02 AND reserved_value = 1
+      AND consumed_value = 0.6 AND surplus_value = 0.4
+      AND surplus_disposition = 'waste'
       AND withdrawal_status = 'withdrawn'
   ) OR NOT EXISTS (
     SELECT 1 FROM public.product_lots
@@ -2847,11 +3034,23 @@ BEGIN
     SELECT sum(reservation.surplus_quantity)
     FROM public.production_order_product_lot_reservations AS reservation
     WHERE reservation.product_lot_id = 'e1620000-0000-4000-8000-000000000004'
-  ) <> 0.02 OR (
+  ) <> 0.04 OR (
     SELECT count(*) FROM public.production_outputs
     WHERE production_order_id IN (order_a, order_b)
   ) <> 2 THEN
-    RAISE EXCEPTION 'Two orders did not reconcile one 550 g filling batch, costs, outputs, and recovered 20 g surplus.';
+    RAISE EXCEPTION 'Two orders did not reconcile one 550 g filling batch, costs, outputs, a 20 g return, and 20 g measured waste.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.production_costs
+    WHERE production_order_id = order_a AND material_cost = 10 AND total_cost = 10
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.production_costs
+    WHERE production_order_id = order_b AND material_cost = 1 AND total_cost = 1
+  ) OR (
+    SELECT sum(material_cost) FROM public.production_costs
+    WHERE production_order_id IN (order_a, order_b)
+  ) <> 11 THEN
+    RAISE EXCEPTION 'Cost settlement counted the 20 g returned to source again across the two orders.';
   END IF;
   IF (
     SELECT count(*) FROM public.production_order_consumptions AS consumption

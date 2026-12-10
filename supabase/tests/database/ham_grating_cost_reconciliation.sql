@@ -180,7 +180,8 @@ BEGIN
      OR (SELECT quantity FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> 0
      OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> 0
      OR (SELECT status FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> 'quarantine'
-     OR (SELECT expiration_date FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> current_date + 7
+     OR (SELECT expiration_date FROM public.raw_material_lots WHERE id = v_operation.output_lot_id)
+       <> (timezone('America/Mexico_City', statement_timestamp())::date + 7)
      OR (SELECT inventory_location_id FROM public.raw_material_lots WHERE id = v_operation.output_lot_id) <> current_setting('test.ham_location_id')::uuid
      OR NOT EXISTS (
        SELECT 1 FROM public.prepared_ingredient_product_lot_migrations AS transfer
@@ -192,7 +193,7 @@ BEGIN
          AND product_lot.product_id = current_setting('test.ham_prepared_product_id')::uuid
          AND product_lot.status = 'available' AND product_lot.quantity = 0.4800
          AND product_lot.remaining_value = 38.4000
-         AND product_lot.expiration_date = current_date + 7
+         AND product_lot.expiration_date = (timezone('America/Mexico_City', statement_timestamp())::date + 7)
          AND product_lot.inventory_location_id = current_setting('test.ham_location_id')::uuid
      )
      OR (SELECT count(*) FROM public.inventory_movements

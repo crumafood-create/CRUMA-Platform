@@ -2533,17 +2533,14 @@ INSERT INTO public.inventory_locations (
 );
 INSERT INTO public.products (
   id, slug, internal_code, name, status, category_id, family_id,
-  unit_of_measure_id, default_storage_use, required_storage_condition,
-  default_inventory_location_id
+  unit_of_measure_id
 )
 SELECT
   'e1200000-0000-4000-8000-000000000011',
   'lifecycle-shared-filling-batch', 'LFC-SHARED-FILL-BATCH',
   'Lifecycle Shared Filling Batch', 'active',
   family.category_id, family.id,
-  'e1210000-0000-4000-8000-000000000001',
-  'prepared_ingredient', 'refrigerated',
-  'e1670000-0000-4000-8000-000000000001'
+  'e1210000-0000-4000-8000-000000000001'
 FROM public.product_families AS family
 WHERE family.slug = 'ingredientes-preparados'
   AND family.category_id IS NOT NULL

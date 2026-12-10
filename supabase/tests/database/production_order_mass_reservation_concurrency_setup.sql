@@ -34,8 +34,7 @@ INSERT INTO public.inventory_locations (
   true, 'prepared_ingredient', 'refrigerated'
 );
 INSERT INTO public.products (
-  id, slug, internal_code, name, status, unit_of_measure_id, category_id, family_id,
-  default_storage_use, required_storage_condition, default_inventory_location_id
+  id, slug, internal_code, name, status, unit_of_measure_id, category_id, family_id
 )
 VALUES
   (
@@ -46,8 +45,7 @@ VALUES
     'active',
     'e1810000-0000-4000-8000-000000000001',
     (SELECT category_id FROM public.product_families WHERE slug = 'ingredientes-preparados'),
-    (SELECT id FROM public.product_families WHERE slug = 'ingredientes-preparados'),
-    'prepared_ingredient', 'refrigerated', 'e18a0000-0000-4000-8000-000000000001'
+    (SELECT id FROM public.product_families WHERE slug = 'ingredientes-preparados')
   ),
   (
     'e1820000-0000-4000-8000-000000000002',
@@ -57,8 +55,7 @@ VALUES
     'active',
     'e1810000-0000-4000-8000-000000000002',
     NULL,
-    NULL,
-    NULL, NULL, NULL
+    NULL
   ),
   (
     'e1820000-0000-4000-8000-000000000003',
@@ -68,8 +65,7 @@ VALUES
     'active',
     'e1810000-0000-4000-8000-000000000001',
     (SELECT category_id FROM public.product_families WHERE slug = 'ingredientes-preparados'),
-    (SELECT id FROM public.product_families WHERE slug = 'ingredientes-preparados'),
-    'prepared_ingredient', 'refrigerated', 'e18a0000-0000-4000-8000-000000000001'
+    (SELECT id FROM public.product_families WHERE slug = 'ingredientes-preparados')
   );
 
 INSERT INTO public.raw_materials (
@@ -352,12 +348,12 @@ RESET ROLE;
 -- mismo sobrante medido sin interferir con la carrera de inicio FEFO.
 INSERT INTO public.product_lots (
   id, product_id, lot_number, initial_quantity, quantity, remaining_value,
-  expiration_date, status, inventory_location_id, storage_condition
+  expiration_date, status, inventory_location_id
 ) VALUES (
   'e1880000-0000-4000-8000-000000000002',
   'e1820000-0000-4000-8000-000000000001',
   'MRC-RETURN-RACE-LOT', 0.52, 0, 0, CURRENT_DATE + 14, 'depleted',
-  'e18a0000-0000-4000-8000-000000000001', 'refrigerated'
+  'e18a0000-0000-4000-8000-000000000001'
 );
 UPDATE public.production_order_product_lot_reservations
 SET product_lot_id = 'e1880000-0000-4000-8000-000000000002',
@@ -369,13 +365,13 @@ WHERE production_order_id = (
 );
 INSERT INTO public.product_lots (
   id, product_id, lot_number, initial_quantity, quantity, remaining_value,
-  expiration_date, status, inventory_location_id, storage_condition
+  expiration_date, status, inventory_location_id
 ) VALUES (
   'e1880000-0000-4000-8000-000000000003',
   'e1820000-0000-4000-8000-000000000001',
   'MRC-SETTLEMENT-RACE-LOT', 0.02, 0.02, 0.2,
   CURRENT_DATE + 14, 'available',
-  'e18a0000-0000-4000-8000-000000000001', 'refrigerated'
+  'e18a0000-0000-4000-8000-000000000001'
 );
 INSERT INTO public.production_order_product_lot_reservations (
   id, production_order_id, production_order_item_id, product_lot_id,

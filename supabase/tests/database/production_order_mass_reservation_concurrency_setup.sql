@@ -342,6 +342,16 @@ $test$;
 
 RESET ROLE;
 
+-- Cost settlement requires a positive recorded yield. The intermediate output
+-- completion records its mass on production_outputs; set the order-level yield
+-- here to establish a valid pending settlement for the concurrency race.
+UPDATE public.production_orders
+SET produced_quantity = 0.5
+WHERE id = (
+  SELECT production_order_id FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000008'
+);
+
 -- La prueba de mezcla previa consume 0.5 kg del lote inicial de 1.5 kg.
 -- La carrera empieza con 1 kg; la orden ganadora retira ese saldo completo.
 -- Un lote independiente permite que dos sesiones compitan por devolver el

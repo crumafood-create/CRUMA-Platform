@@ -462,8 +462,8 @@ CREATE TRIGGER reject_expired_reserved_product_lot_withdrawals
 BEFORE INSERT ON public.production_order_product_lot_withdrawal_operations
 FOR EACH ROW EXECUTE FUNCTION public.reject_expired_reserved_product_lot_withdrawals();
 
--- A source lot can be replenished only while its current location still meets
--- the prepared product's active use and storage policy.
+-- A source lot can be replenished only while its current location remains
+-- actively classified for the prepared-product family and storage condition.
 CREATE OR REPLACE FUNCTION public.validate_returned_intermediate_surplus_location()
 RETURNS trigger
 LANGUAGE plpgsql

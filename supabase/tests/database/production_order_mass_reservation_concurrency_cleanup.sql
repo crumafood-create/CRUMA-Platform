@@ -25,7 +25,23 @@ WHERE idempotency_key IN (
 DELETE FROM public.product_lots
 WHERE id IN (
   'e1880000-0000-4000-8000-000000000001',
-  'e1880000-0000-4000-8000-000000000002'
+  'e1880000-0000-4000-8000-000000000002',
+  'e1880000-0000-4000-8000-000000000003'
+);
+DELETE FROM public.production_cost_settlement_operations
+WHERE production_order_id = (
+  SELECT production_order_id FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000008'
+);
+DELETE FROM public.production_cost_history
+WHERE production_order_id = (
+  SELECT production_order_id FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000008'
+);
+DELETE FROM public.production_costs
+WHERE production_order_id = (
+  SELECT production_order_id FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000008'
 );
 DELETE FROM public.production_mass_output_completion_operations
 WHERE idempotency_key = 'e1860000-0000-4000-8000-00000000000c';
@@ -76,10 +92,7 @@ WHERE id IN (
   'e1840000-0000-4000-8000-000000000002'
 );
 DELETE FROM public.raw_materials
-WHERE id IN (
-  'e1830000-0000-4000-8000-000000000001',
-  'e1830000-0000-4000-8000-000000000002'
-);
+WHERE id = 'e1830000-0000-4000-8000-000000000001';
 DELETE FROM public.inventory_locations
 WHERE id = 'e18a0000-0000-4000-8000-000000000001';
 DELETE FROM public.products

@@ -472,7 +472,6 @@ SET search_path = ''
 AS $function$
 DECLARE
   source_lot public.product_lots%ROWTYPE;
-  material_policy public.raw_materials%ROWTYPE;
   location_row public.inventory_locations%ROWTYPE;
 BEGIN
   IF NEW.surplus_disposition IS DISTINCT FROM 'returned_to_source'
@@ -487,16 +486,9 @@ BEGIN
     RAISE EXCEPTION 'El lote de origen no tiene una ubicación física compatible para recibir el sobrante.'
       USING ERRCODE = '23514';
   END IF;
-  SELECT * INTO material_policy
-  FROM public.raw_materials AS material
-  WHERE material.prepared_product_id = source_lot.product_id
-    AND material.default_storage_use = 'prepared_ingredient'
-    AND material.required_storage_condition IS NOT NULL
-  ORDER BY material.id
-  LIMIT 1
-  FOR SHARE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'El producto intermedio no tiene una política de almacenamiento configurada.'
+  IF source_lot.storage_condition IS NULL
+    OR source_lot.storage_condition NOT IN ('dry', 'refrigerated') THEN
+    RAISE EXCEPTION 'El lote de origen no conserva una condicion valida para un ingrediente preparado.'
       USING ERRCODE = '23514';
   END IF;
   SELECT * INTO location_row
@@ -505,8 +497,8 @@ BEGIN
   FOR SHARE;
   IF NOT FOUND OR location_row.is_active IS DISTINCT FROM true
     OR location_row.deleted_at IS NOT NULL
-    OR location_row.location_use IS DISTINCT FROM material_policy.default_storage_use
-    OR location_row.storage_condition IS DISTINCT FROM material_policy.required_storage_condition THEN
+    OR location_row.location_use IS DISTINCT FROM 'prepared_ingredient'
+    OR location_row.storage_condition IS DISTINCT FROM source_lot.storage_condition THEN
     RAISE EXCEPTION 'La ubicación física del lote ya no es compatible; el sobrante permanece apartado.'
       USING ERRCODE = '23514';
   END IF;

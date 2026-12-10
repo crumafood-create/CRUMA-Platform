@@ -2544,7 +2544,8 @@ WHERE production_order_id = (
 );
 INSERT INTO public.product_lots (
   id, product_id, lot_number, production_order_id, production_output_id,
-  initial_quantity, quantity, remaining_value, expiration_date, status
+  initial_quantity, quantity, remaining_value, expiration_date, status,
+  storage_condition
 ) VALUES (
   'e1620000-0000-4000-8000-000000000004',
   'e1200000-0000-4000-8000-000000000011',
@@ -2555,7 +2556,7 @@ INSERT INTO public.product_lots (
     SELECT production_order_id FROM public.production_order_lifecycle_operations
     WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000044'
   )),
-  0.55, 0.55, 11, CURRENT_DATE + 30, 'available'
+  0.55, 0.55, 11, CURRENT_DATE + 30, 'available', 'refrigerated'
 );
 INSERT INTO public.inventory_locations (
   id, slug, name, is_active, location_use, storage_condition
@@ -2568,19 +2569,9 @@ INSERT INTO public.inventory_locations (
   'lifecycle-incompatible-filling-location', 'Lifecycle Incompatible Filling Location',
   true, 'raw_material', 'refrigerated'
 );
-INSERT INTO public.raw_materials (
-  id, slug, internal_code, name, unit_of_measure_id, current_stock,
-  average_cost, last_cost, is_active, prepared_product_id,
-  required_storage_condition, default_storage_use, default_inventory_location_id
-) VALUES (
-  'e1420000-0000-4000-8000-000000000003',
-  'lifecycle-shared-filling-product', 'LFC-SHARED-FILL-POLICY',
-  'Lifecycle Shared Filling Product', 'e1210000-0000-4000-8000-000000000001',
-  0, 0, 0, true, 'e1200000-0000-4000-8000-000000000011',
-  'refrigerated', 'prepared_ingredient', 'e1670000-0000-4000-8000-000000000001'
-);
 UPDATE public.product_lots
-SET inventory_location_id = 'e1670000-0000-4000-8000-000000000001'
+SET inventory_location_id = 'e1670000-0000-4000-8000-000000000001',
+    storage_condition = 'refrigerated'
 WHERE id = 'e1620000-0000-4000-8000-000000000004';
 
 RESET ROLE;
@@ -2883,6 +2874,16 @@ UPDATE public.product_lots
 SET inventory_location_id = 'e1670000-0000-4000-8000-000000000001'
 WHERE id = 'e1620000-0000-4000-8000-000000000004';
 SET LOCAL ROLE authenticated;
+DO $test$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.raw_materials
+    WHERE prepared_product_id = 'e1200000-0000-4000-8000-000000000011'
+  ) THEN
+    RAISE EXCEPTION 'The normal filling batch fixture must not require a synthetic raw-material storage policy.';
+  END IF;
+END;
+$test$;
 SELECT public.return_production_intermediate_surplus_to_source_lot(
   (SELECT id FROM public.production_order_product_lot_reservations
    WHERE production_order_id = (SELECT production_order_id

@@ -154,7 +154,8 @@ DECLARE
   reservation_row public.production_order_product_lot_reservations%ROWTYPE;
   source_lot public.product_lots%ROWTYPE;
   output_row public.production_outputs%ROWTYPE;
-  order_status text;
+  order_row public.production_orders%ROWTYPE;
+  reservation_order_id uuid;
   product_family_slug text;
 BEGIN
   IF NOT public.is_admin(auth.uid()) THEN
@@ -164,9 +165,32 @@ BEGIN
     OR char_length(btrim(p_conservation_evidence)) > 500 THEN
     RAISE EXCEPTION 'Registra evidencia positiva de conservación para devolver el sobrante.' USING ERRCODE = '22023';
   END IF;
+  -- Match cost settlement's lock order: order, output, reservation, source lot.
+  -- Read the order id without locking first so this transaction never holds a
+  -- reservation while waiting for settlement's order/output locks.
+  SELECT production_order_id INTO reservation_order_id
+  FROM public.production_order_product_lot_reservations
+  WHERE id = p_reservation_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'No se encontro la reserva del sobrante.' USING ERRCODE = 'P0002';
+  END IF;
+  SELECT * INTO order_row FROM public.production_orders
+  WHERE id = reservation_order_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'No se encontro la orden del sobrante.' USING ERRCODE = 'P0002';
+  END IF;
+  SELECT * INTO output_row FROM public.production_outputs AS output
+  WHERE output.production_order_id = order_row.id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'No se encontro la salida de produccion.' USING ERRCODE = 'P0002';
+  END IF;
   SELECT * INTO reservation_row FROM public.production_order_product_lot_reservations
   WHERE id = p_reservation_id FOR UPDATE;
-  IF FOUND AND reservation_row.surplus_disposition = 'returned_to_source'
+  IF NOT FOUND OR reservation_row.production_order_id IS DISTINCT FROM order_row.id THEN
+    RAISE EXCEPTION 'La reserva ya no pertenece a la orden indicada.' USING ERRCODE = '23514';
+  END IF;
+  IF reservation_row.surplus_disposition = 'returned_to_source'
     AND reservation_row.surplus_disposition_reason = btrim(p_conservation_evidence) THEN
     RETURN reservation_row.id;
   END IF;
@@ -177,20 +201,15 @@ BEGIN
        AND reservation_row.surplus_disposition IS NOT NULL THEN
     RAISE EXCEPTION 'El sobrante debe estar pendiente de decisión y conservar su costo de origen.' USING ERRCODE = '23514';
   END IF;
-  SELECT * INTO output_row FROM public.production_outputs AS output
-  WHERE output.production_order_id = reservation_row.production_order_id
-  FOR UPDATE;
-  IF NOT FOUND OR output_row.quality_status = 'released' THEN
+  IF output_row.quality_status = 'released' THEN
     RAISE EXCEPTION 'La salida ya fue liberada; no se puede devolver el sobrante al lote.' USING ERRCODE = '23514';
   END IF;
-  SELECT production_status INTO order_status
-  FROM public.production_orders WHERE id = reservation_row.production_order_id;
   SELECT family.slug INTO product_family_slug
   FROM public.production_order_items AS item
   JOIN public.products AS product ON product.id = item.product_id
   LEFT JOIN public.product_families AS family ON family.id = product.family_id
   WHERE item.id = reservation_row.production_order_item_id;
-  IF order_status IS DISTINCT FROM 'completed'
+  IF order_row.production_status IS DISTINCT FROM 'completed'
     OR product_family_slug IS DISTINCT FROM 'ingredientes-preparados' THEN
     RAISE EXCEPTION 'Solo se puede devolver al origen el sobrante cerrado de un ingrediente preparado.' USING ERRCODE = '23514';
   END IF;

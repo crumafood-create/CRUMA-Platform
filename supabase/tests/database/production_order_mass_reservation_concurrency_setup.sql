@@ -82,18 +82,6 @@ INSERT INTO public.inventory_locations (
   'mass-reservation-prepared-storage', 'Mass Reservation Prepared Storage',
   true, 'prepared_ingredient', 'refrigerated'
 );
-INSERT INTO public.raw_materials (
-  id, slug, internal_code, name, unit_of_measure_id,
-  current_stock, average_cost, last_cost, is_active, prepared_product_id,
-  required_storage_condition, default_storage_use, default_inventory_location_id
-) VALUES (
-  'e1830000-0000-4000-8000-000000000002',
-  'mass-reservation-dough-storage-policy', 'MRC-DOUGH-STORAGE',
-  'Mass Reservation Dough Storage Policy', 'e1810000-0000-4000-8000-000000000001',
-  0, 0, 0, true, 'e1820000-0000-4000-8000-000000000001',
-  'refrigerated', 'prepared_ingredient', 'e18a0000-0000-4000-8000-000000000001'
-);
-
 INSERT INTO public.recipes (
   id, product_id, name, yield_quantity, unit_of_measure_id, is_active
 )
@@ -358,12 +346,12 @@ RESET ROLE;
 -- mismo sobrante medido sin interferir con la carrera de inicio FEFO.
 INSERT INTO public.product_lots (
   id, product_id, lot_number, initial_quantity, quantity, remaining_value,
-  expiration_date, status, inventory_location_id
+  expiration_date, status, inventory_location_id, storage_condition
 ) VALUES (
   'e1880000-0000-4000-8000-000000000002',
   'e1820000-0000-4000-8000-000000000001',
   'MRC-RETURN-RACE-LOT', 0.52, 0, 0, CURRENT_DATE + 14, 'depleted',
-  'e18a0000-0000-4000-8000-000000000001'
+  'e18a0000-0000-4000-8000-000000000001', 'refrigerated'
 );
 UPDATE public.production_order_product_lot_reservations
 SET product_lot_id = 'e1880000-0000-4000-8000-000000000002',
@@ -373,5 +361,42 @@ WHERE production_order_id = (
   SELECT production_order_id FROM public.production_order_lifecycle_operations
   WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000008'
 );
+INSERT INTO public.product_lots (
+  id, product_id, lot_number, initial_quantity, quantity, remaining_value,
+  expiration_date, status, inventory_location_id, storage_condition
+) VALUES (
+  'e1880000-0000-4000-8000-000000000003',
+  'e1820000-0000-4000-8000-000000000001',
+  'MRC-SETTLEMENT-RACE-LOT', 0.02, 0.02, 0.2,
+  CURRENT_DATE + 14, 'available',
+  'e18a0000-0000-4000-8000-000000000001', 'refrigerated'
+);
+INSERT INTO public.production_order_product_lot_reservations (
+  id, production_order_id, production_order_item_id, product_lot_id,
+  reserved_quantity, created_by, withdrawal_status,
+  reserved_value, consumed_quantity, surplus_quantity,
+  consumed_value, surplus_value
+) VALUES (
+  'e1900000-0000-4000-8000-000000000001',
+  (SELECT production_order_id FROM public.production_order_lifecycle_operations
+   WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000008'),
+  (SELECT id FROM public.production_order_items
+   WHERE production_order_id = (SELECT production_order_id
+     FROM public.production_order_lifecycle_operations
+     WHERE idempotency_key = 'e1860000-0000-4000-8000-000000000008')
+     AND product_id = 'e1820000-0000-4000-8000-000000000001'),
+  'e1880000-0000-4000-8000-000000000003',
+  0.02, 'e1800000-0000-4000-8000-000000000001', 'reserved',
+  0.2, 0, 0.02, 0, 0.2
+);
+UPDATE public.product_lots
+SET quantity = 0, status = 'depleted'
+WHERE id = 'e1880000-0000-4000-8000-000000000003';
+UPDATE public.production_order_product_lot_reservations
+SET withdrawal_status = 'withdrawn',
+    physical_withdrawal_idempotency_key = 'e1860000-0000-4000-8000-00000000000f',
+    physically_withdrawn_at = now(),
+    physically_withdrawn_by = 'e1800000-0000-4000-8000-000000000001'
+WHERE id = 'e1900000-0000-4000-8000-000000000001';
 COMMIT;
 

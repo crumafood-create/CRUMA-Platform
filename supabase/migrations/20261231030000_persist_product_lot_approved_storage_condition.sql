@@ -61,7 +61,8 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
 
-  IF NEW.approved_storage_condition IS NOT NULL THEN
+  IF OLD.approved_storage_condition IS NULL
+    AND NEW.approved_storage_condition IS NOT NULL THEN
     IF NEW.inventory_location_id IS NULL THEN
       RAISE EXCEPTION 'La condición aprobada requiere una ubicación física.'
         USING ERRCODE = '23514';
@@ -94,9 +95,13 @@ EXECUTE FUNCTION public.capture_product_lot_approved_storage_condition();
 
 -- The earlier prepared-ingredient writer inserts before assigning its location.
 -- Wrap it so its explicit quality-release condition is persisted on the new lot.
+CREATE SCHEMA IF NOT EXISTS app_private;
+REVOKE ALL ON SCHEMA app_private FROM PUBLIC, anon, authenticated, service_role;
 ALTER FUNCTION public.release_prepared_ingredient_quality_lot(uuid, text, uuid, date, text)
-  RENAME TO release_prepared_ingredient_quality_lot_without_condition_snapshot;
-REVOKE ALL ON FUNCTION public.release_prepared_ingredient_quality_lot_without_condition_snapshot(uuid, text, uuid, date, text)
+  RENAME TO release_prepared_quality_lot_legacy;
+ALTER FUNCTION public.release_prepared_quality_lot_legacy(uuid, text, uuid, date, text)
+  SET SCHEMA app_private;
+REVOKE ALL ON FUNCTION app_private.release_prepared_quality_lot_legacy(uuid, text, uuid, date, text)
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.release_prepared_ingredient_quality_lot(
@@ -119,7 +124,7 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
-  decision_id := public.release_prepared_ingredient_quality_lot_without_condition_snapshot(
+  decision_id := app_private.release_prepared_quality_lot_legacy(
     p_inspection_id, p_storage_condition, p_inventory_location_id,
     p_expiration_date, p_reason
   );

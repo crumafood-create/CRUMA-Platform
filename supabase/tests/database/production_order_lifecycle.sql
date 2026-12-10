@@ -2470,6 +2470,13 @@ SELECT public.complete_production_order_with_mass_output(
   0.55, 'e1500000-0000-4000-8000-000000000047'
 );
 RESET ROLE;
+UPDATE public.product_lots
+SET status = 'depleted', quantity = 0, remaining_value = 0
+WHERE id IN (
+  'e1620000-0000-4000-8000-000000000001',
+  'e1620000-0000-4000-8000-000000000002',
+  'e1620000-0000-4000-8000-000000000003'
+);
 UPDATE public.production_outputs
 SET quality_status = 'released', unit_cost = 20, total_cost = 11
 WHERE production_order_id = (

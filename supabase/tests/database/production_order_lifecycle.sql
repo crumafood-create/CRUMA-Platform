@@ -2843,9 +2843,11 @@ BEGIN
   END IF;
 END;
 $test$;
+RESET ROLE;
 UPDATE public.product_lots
 SET inventory_location_id = 'e1670000-0000-4000-8000-000000000002'
 WHERE id = 'e1620000-0000-4000-8000-000000000004';
+SET LOCAL ROLE authenticated;
 DO $test$
 DECLARE
   reservation_id uuid;
@@ -2876,9 +2878,11 @@ BEGIN
   END IF;
 END;
 $test$;
+RESET ROLE;
 UPDATE public.product_lots
 SET inventory_location_id = 'e1670000-0000-4000-8000-000000000001'
 WHERE id = 'e1620000-0000-4000-8000-000000000004';
+SET LOCAL ROLE authenticated;
 SELECT public.return_production_intermediate_surplus_to_source_lot(
   (SELECT id FROM public.production_order_product_lot_reservations
    WHERE production_order_id = (SELECT production_order_id
@@ -2924,9 +2928,11 @@ SELECT public.start_production_order_with_measured_product_withdrawals(
   '[{"productId":"e1200000-0000-4000-8000-000000000011","quantity":0.05}]'::jsonb,
   'e1500000-0000-4000-8000-000000000053'
 );
+RESET ROLE;
 UPDATE public.product_lots
 SET expiration_date = CURRENT_DATE - 1
 WHERE id = 'e1620000-0000-4000-8000-000000000004';
+SET LOCAL ROLE authenticated;
 DO $test$
 DECLARE
   order_b uuid;
@@ -2957,9 +2963,11 @@ BEGIN
   END IF;
 END;
 $test$;
+RESET ROLE;
 UPDATE public.product_lots
 SET expiration_date = CURRENT_DATE + 30
 WHERE id = 'e1620000-0000-4000-8000-000000000004';
+SET LOCAL ROLE authenticated;
 SELECT public.confirm_production_order_product_lot_withdrawals(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'),

@@ -3004,7 +3004,6 @@ SELECT public.approve_production_intermediate_overconsumption(
   'Jefe de Producción aprobó 20 g extra incorporados tras revisar el pesaje.',
   'e1500000-0000-4000-8000-000000000067'
 );
-SELECT 'overconsumption review RPCs passed' AS diagnostic;
 RESET ROLE;
 UPDATE public.production_outputs SET quality_status = 'released'
 WHERE production_order_id = (

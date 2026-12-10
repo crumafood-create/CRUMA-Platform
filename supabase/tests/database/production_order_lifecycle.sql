@@ -2470,15 +2470,24 @@ SELECT public.complete_production_order_with_mass_output(
   0.55, 'e1500000-0000-4000-8000-000000000047'
 );
 RESET ROLE;
-UPDATE public.product_lots
-SET status = 'depleted', quantity = 0, remaining_value = 0
-WHERE id IN (
-  'e1620000-0000-4000-8000-000000000001',
-  'e1620000-0000-4000-8000-000000000002',
-  'e1620000-0000-4000-8000-000000000003'
-);
+INSERT INTO public.products (
+  id, slug, internal_code, name, status, category_id, family_id,
+  unit_of_measure_id
+)
+SELECT
+  'e1200000-0000-4000-8000-000000000011',
+  'lifecycle-shared-filling-batch', 'LFC-SHARED-FILL-BATCH',
+  'Lifecycle Shared Filling Batch', 'active',
+  family.category_id, family.id,
+  'e1210000-0000-4000-8000-000000000001'
+FROM public.product_families AS family
+WHERE family.slug = 'ingredientes-preparados'
+  AND family.category_id IS NOT NULL
+  AND family.is_active IS TRUE
+  AND family.deleted_at IS NULL;
 UPDATE public.production_outputs
-SET quality_status = 'released', unit_cost = 20, total_cost = 11
+SET product_id = 'e1200000-0000-4000-8000-000000000011',
+    quality_status = 'released', unit_cost = 20, total_cost = 11
 WHERE production_order_id = (
   SELECT production_order_id FROM public.production_order_lifecycle_operations
   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000044'
@@ -2488,7 +2497,7 @@ INSERT INTO public.product_lots (
   initial_quantity, quantity, remaining_value, expiration_date, status
 ) VALUES (
   'e1620000-0000-4000-8000-000000000004',
-  'e1200000-0000-4000-8000-000000000007',
+  'e1200000-0000-4000-8000-000000000011',
   'LFC-SHARED-FILL-550G',
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000044'),
@@ -2522,10 +2531,10 @@ INSERT INTO public.recipe_items (id, recipe_id, raw_material_id, product_id, qua
 VALUES
   ('e1450000-0000-4000-8000-000000000013',
    'e1300000-0000-4000-8000-000000000010', NULL,
-   'e1200000-0000-4000-8000-000000000007', 0.5),
+   'e1200000-0000-4000-8000-000000000011', 0.5),
   ('e1450000-0000-4000-8000-000000000014',
    'e1300000-0000-4000-8000-000000000011', NULL,
-   'e1200000-0000-4000-8000-000000000007', 0.05);
+   'e1200000-0000-4000-8000-000000000011', 0.05);
 SET LOCAL ROLE authenticated;
 SELECT public.create_production_order_draft(
   'e1300000-0000-4000-8000-000000000010', 1,
@@ -2577,7 +2586,7 @@ $test$;
 SELECT public.start_production_order_with_measured_product_withdrawals(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
-  '[{"productId":"e1200000-0000-4000-8000-000000000007","quantity":0.52}]'::jsonb,
+  '[{"productId":"e1200000-0000-4000-8000-000000000011","quantity":0.52}]'::jsonb,
   'e1500000-0000-4000-8000-000000000052'
 );
 DO $test$
@@ -2590,7 +2599,7 @@ BEGIN
   BEGIN
     PERFORM public.start_production_order_with_measured_product_withdrawals(
       order_b,
-      '[{"productId":"e1200000-0000-4000-8000-000000000007","quantity":0.05}]'::jsonb,
+      '[{"productId":"e1200000-0000-4000-8000-000000000011","quantity":0.05}]'::jsonb,
       'e1500000-0000-4000-8000-000000000061'
     );
   EXCEPTION WHEN check_violation THEN
@@ -2667,7 +2676,7 @@ $test$;
 SELECT public.start_production_order_with_measured_product_withdrawals(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
-  '[{"productId":"e1200000-0000-4000-8000-000000000007","quantity":0.52}]'::jsonb,
+  '[{"productId":"e1200000-0000-4000-8000-000000000011","quantity":0.52}]'::jsonb,
   'e1500000-0000-4000-8000-000000000052'
 );
 SELECT public.confirm_production_order_product_lot_withdrawals(
@@ -2779,7 +2788,7 @@ $test$;
 SELECT public.start_production_order_with_measured_product_withdrawals(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'),
-  '[{"productId":"e1200000-0000-4000-8000-000000000007","quantity":0.05}]'::jsonb,
+  '[{"productId":"e1200000-0000-4000-8000-000000000011","quantity":0.05}]'::jsonb,
   'e1500000-0000-4000-8000-000000000053'
 );
 SELECT public.confirm_production_order_product_lot_withdrawals(

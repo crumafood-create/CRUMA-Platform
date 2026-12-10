@@ -2611,6 +2611,13 @@ SELECT public.start_production_order_with_measured_product_withdrawals(
   '[{"productId":"e1200000-0000-4000-8000-000000000011","quantity":0.52}]'::jsonb,
   'e1500000-0000-4000-8000-000000000052'
 );
+SELECT 'shared filling B recipe items' AS diagnostic,
+  jsonb_agg(jsonb_build_object('productId', item.product_id, 'quantity', item.planned_quantity)) AS items,
+  count(*) AS item_count
+FROM public.production_order_items AS item
+WHERE item.production_order_id = (SELECT production_order_id
+  FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049');
 DO $test$
 DECLARE
   order_b uuid;

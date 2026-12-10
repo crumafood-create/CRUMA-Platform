@@ -26,7 +26,17 @@ VALUES
   ('e1810000-0000-4000-8000-000000000001', 'Kilogram', 'kg'),
   ('e1810000-0000-4000-8000-000000000002', 'Piece', 'mass-reservation-piece');
 
-INSERT INTO public.products (id, slug, internal_code, name, status, unit_of_measure_id, category_id, family_id)
+INSERT INTO public.inventory_locations (
+  id, slug, name, is_active, location_use, storage_condition
+) VALUES (
+  'e18a0000-0000-4000-8000-000000000001',
+  'mass-reservation-prepared-storage', 'Mass Reservation Prepared Storage',
+  true, 'prepared_ingredient', 'refrigerated'
+);
+INSERT INTO public.products (
+  id, slug, internal_code, name, status, unit_of_measure_id, category_id, family_id,
+  default_storage_use, required_storage_condition, default_inventory_location_id
+)
 VALUES
   (
     'e1820000-0000-4000-8000-000000000001',
@@ -36,7 +46,8 @@ VALUES
     'active',
     'e1810000-0000-4000-8000-000000000001',
     (SELECT category_id FROM public.product_families WHERE slug = 'ingredientes-preparados'),
-    (SELECT id FROM public.product_families WHERE slug = 'ingredientes-preparados')
+    (SELECT id FROM public.product_families WHERE slug = 'ingredientes-preparados'),
+    'prepared_ingredient', 'refrigerated', 'e18a0000-0000-4000-8000-000000000001'
   ),
   (
     'e1820000-0000-4000-8000-000000000002',
@@ -46,7 +57,8 @@ VALUES
     'active',
     'e1810000-0000-4000-8000-000000000002',
     NULL,
-    NULL
+    NULL,
+    NULL, NULL, NULL
   ),
   (
     'e1820000-0000-4000-8000-000000000003',
@@ -56,7 +68,8 @@ VALUES
     'active',
     'e1810000-0000-4000-8000-000000000001',
     (SELECT category_id FROM public.product_families WHERE slug = 'ingredientes-preparados'),
-    (SELECT id FROM public.product_families WHERE slug = 'ingredientes-preparados')
+    (SELECT id FROM public.product_families WHERE slug = 'ingredientes-preparados'),
+    'prepared_ingredient', 'refrigerated', 'e18a0000-0000-4000-8000-000000000001'
   );
 
 INSERT INTO public.raw_materials (
@@ -75,13 +88,6 @@ VALUES (
   true
 );
 
-INSERT INTO public.inventory_locations (
-  id, slug, name, is_active, location_use, storage_condition
-) VALUES (
-  'e18a0000-0000-4000-8000-000000000001',
-  'mass-reservation-prepared-storage', 'Mass Reservation Prepared Storage',
-  true, 'prepared_ingredient', 'refrigerated'
-);
 INSERT INTO public.recipes (
   id, product_id, name, yield_quantity, unit_of_measure_id, is_active
 )

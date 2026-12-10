@@ -472,6 +472,7 @@ SET search_path = ''
 AS $function$
 DECLARE
   source_lot public.product_lots%ROWTYPE;
+  product_row public.products%ROWTYPE;
   location_row public.inventory_locations%ROWTYPE;
 BEGIN
   IF NEW.surplus_disposition IS DISTINCT FROM 'returned_to_source'
@@ -486,9 +487,14 @@ BEGIN
     RAISE EXCEPTION 'El lote de origen no tiene una ubicación física compatible para recibir el sobrante.'
       USING ERRCODE = '23514';
   END IF;
-  IF source_lot.storage_condition IS NULL
-    OR source_lot.storage_condition NOT IN ('dry', 'refrigerated') THEN
-    RAISE EXCEPTION 'El lote de origen no conserva una condicion valida para un ingrediente preparado.'
+  SELECT * INTO product_row
+  FROM public.products AS product
+  WHERE product.id = source_lot.product_id
+  FOR SHARE;
+  IF NOT FOUND OR product_row.default_storage_use IS DISTINCT FROM 'prepared_ingredient'
+    OR product_row.required_storage_condition NOT IN ('dry', 'refrigerated')
+    OR product_row.default_inventory_location_id IS NULL THEN
+    RAISE EXCEPTION 'El producto intermedio no tiene una política de almacenamiento aprobada.'
       USING ERRCODE = '23514';
   END IF;
   SELECT * INTO location_row
@@ -497,9 +503,9 @@ BEGIN
   FOR SHARE;
   IF NOT FOUND OR location_row.is_active IS DISTINCT FROM true
     OR location_row.deleted_at IS NOT NULL
-    OR location_row.location_use IS DISTINCT FROM 'prepared_ingredient'
-    OR location_row.storage_condition IS DISTINCT FROM source_lot.storage_condition THEN
-    RAISE EXCEPTION 'La ubicación física del lote ya no es compatible; el sobrante permanece apartado.'
+    OR location_row.location_use IS DISTINCT FROM product_row.default_storage_use
+    OR location_row.storage_condition IS DISTINCT FROM product_row.required_storage_condition THEN
+    RAISE EXCEPTION 'La ubicación física del lote ya no coincide con la política del producto; el sobrante permanece apartado.'
       USING ERRCODE = '23514';
   END IF;
   RETURN NEW;

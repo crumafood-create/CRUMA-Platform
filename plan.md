@@ -1075,3 +1075,11 @@ CI #4483 passed build, Storybook, and the expired-lot atomicity regression. The 
 CI #4484 passed build, Storybook, expired-lot atomicity, and the shared 550 g cost/quantity reconciliation. The mass-reservation concurrency fixture then lacked the storage policy and physical location required for a safe return; the test fixture now supplies a compatible refrigerated prepared-ingredient location and removes it during cleanup. CI on this corrected concurrency fixture is pending. No remote migration or browser walkthrough has occurred.
 
 - Revision del PR #141 sobre d7abd646: se corrigio la devolucion para validar la condicion persistida del lote y su ubicacion fisica activa, sin depender de una fila auxiliar de materias primas. Devolucion y liquidacion ahora bloquean en orden orden de produccion, salida y reserva. Se quitaron politicas ficticias de fixtures y se anadio una carrera real devolucion contra liquidacion, con comprobacion posterior de costo cargado solo por lo consumido. bash -n y git diff --check (tratando CRLF como fin de linea) pasan; no hay daemon Docker local, por lo que SQL/concurrencia local no se pudo ejecutar. No se aplico la migracion remota; PR #141 permanece en borrador y CI/navegador quedan pendientes.
+
+ 
+### Condición de almacenamiento en devoluciones
+ 
+- La condición aprobada se obtiene de la política explícita del producto (default_storage_use y required_storage_condition); la ubicación física del lote aporta el uso y la condición actuales. product_lots no define una columna storage_condition, y no se infieren condiciones históricas.
+- El guard de devolución requiere política configurada y ubicación activa compatible. Si falta cualquiera, el sobrante permanece apartado.
+- Los fixtures de ciclo y concurrencia configuran la política en el producto y ubicaciones clasificadas; no agregan campos ficticios a lotes ni materias primas auxiliares.
+- CI #4486 encontró una referencia a storage_condition inexistente en product_lots. Esta corrección elimina esa lectura y corrige los fixtures; CI completo del nuevo head queda pendiente.

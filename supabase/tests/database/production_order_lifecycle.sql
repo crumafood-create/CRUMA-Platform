@@ -2520,16 +2520,30 @@ SELECT public.complete_production_order_with_mass_output(
   0.55, 'e1500000-0000-4000-8000-000000000047'
 );
 RESET ROLE;
+INSERT INTO public.inventory_locations (
+  id, slug, name, is_active, location_use, storage_condition
+) VALUES (
+  'e1670000-0000-4000-8000-000000000001',
+  'lifecycle-shared-filling-location', 'Lifecycle Shared Filling Location',
+  true, 'prepared_ingredient', 'refrigerated'
+), (
+  'e1670000-0000-4000-8000-000000000002',
+  'lifecycle-incompatible-filling-location', 'Lifecycle Incompatible Filling Location',
+  true, 'raw_material', 'refrigerated'
+);
 INSERT INTO public.products (
   id, slug, internal_code, name, status, category_id, family_id,
-  unit_of_measure_id
+  unit_of_measure_id, default_storage_use, required_storage_condition,
+  default_inventory_location_id
 )
 SELECT
   'e1200000-0000-4000-8000-000000000011',
   'lifecycle-shared-filling-batch', 'LFC-SHARED-FILL-BATCH',
   'Lifecycle Shared Filling Batch', 'active',
   family.category_id, family.id,
-  'e1210000-0000-4000-8000-000000000001'
+  'e1210000-0000-4000-8000-000000000001',
+  'prepared_ingredient', 'refrigerated',
+  'e1670000-0000-4000-8000-000000000001'
 FROM public.product_families AS family
 WHERE family.slug = 'ingredientes-preparados'
   AND family.category_id IS NOT NULL
@@ -2545,7 +2559,7 @@ WHERE production_order_id = (
 INSERT INTO public.product_lots (
   id, product_id, lot_number, production_order_id, production_output_id,
   initial_quantity, quantity, remaining_value, expiration_date, status,
-  storage_condition
+  inventory_location_id
 ) VALUES (
   'e1620000-0000-4000-8000-000000000004',
   'e1200000-0000-4000-8000-000000000011',
@@ -2556,24 +2570,9 @@ INSERT INTO public.product_lots (
     SELECT production_order_id FROM public.production_order_lifecycle_operations
     WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000044'
   )),
-  0.55, 0.55, 11, CURRENT_DATE + 30, 'available', 'refrigerated'
+  0.55, 0.55, 11, CURRENT_DATE + 30, 'available',
+  'e1670000-0000-4000-8000-000000000001'
 );
-INSERT INTO public.inventory_locations (
-  id, slug, name, is_active, location_use, storage_condition
-) VALUES (
-  'e1670000-0000-4000-8000-000000000001',
-  'lifecycle-shared-filling-location', 'Lifecycle Shared Filling Location',
-  true, 'prepared_ingredient', 'refrigerated'
-), (
-  'e1670000-0000-4000-8000-000000000002',
-  'lifecycle-incompatible-filling-location', 'Lifecycle Incompatible Filling Location',
-  true, 'raw_material', 'refrigerated'
-);
-UPDATE public.product_lots
-SET inventory_location_id = 'e1670000-0000-4000-8000-000000000001',
-    storage_condition = 'refrigerated'
-WHERE id = 'e1620000-0000-4000-8000-000000000004';
-
 RESET ROLE;
 INSERT INTO public.products (
   id, slug, internal_code, name, status, unit_of_measure_id

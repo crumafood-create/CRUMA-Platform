@@ -2583,41 +2583,12 @@ BEGIN
   END IF;
 END;
 $test$;
-SELECT 'shared filling A recipe items' AS diagnostic,
-  jsonb_agg(jsonb_build_object('productId', item.product_id, 'quantity', item.planned_quantity)) AS items,
-  count(*) AS item_count
-FROM public.production_order_items AS item
-WHERE item.production_order_id = (SELECT production_order_id
-  FROM public.production_order_lifecycle_operations
-  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048');
-SELECT count(*) AS requested_count,
-  (SELECT count(*) FROM public.production_order_items AS item
-   WHERE item.production_order_id = (SELECT production_order_id
-     FROM public.production_order_lifecycle_operations
-     WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048')
-     AND item.product_id IS NOT NULL) AS item_count,
-  (SELECT count(*) FROM jsonb_to_recordset(
-    '[{"productId":"e1200000-0000-4000-8000-000000000011","quantity":0.52}]'::jsonb
-  ) AS input("productId" uuid, quantity numeric)
-  LEFT JOIN public.production_order_items AS item
-    ON item.production_order_id = (SELECT production_order_id
-      FROM public.production_order_lifecycle_operations
-      WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048')
-    AND item.product_id = input."productId"
-  WHERE item.id IS NULL) AS unmatched_count;
 SELECT public.start_production_order_with_measured_product_withdrawals(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000048'),
   '[{"productId":"e1200000-0000-4000-8000-000000000011","quantity":0.52}]'::jsonb,
   'e1500000-0000-4000-8000-000000000052'
 );
-SELECT 'shared filling B recipe items' AS diagnostic,
-  jsonb_agg(jsonb_build_object('productId', item.product_id, 'quantity', item.planned_quantity)) AS items,
-  count(*) AS item_count
-FROM public.production_order_items AS item
-WHERE item.production_order_id = (SELECT production_order_id
-  FROM public.production_order_lifecycle_operations
-  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049');
 DO $test$
 DECLARE
   order_b uuid;
@@ -2935,7 +2906,8 @@ $test$;
 -- Above-recipe incorporation requires a documented manager review before Quality.
 RESET ROLE;
 UPDATE public.production_outputs
-SET quality_status = 'released', unit_cost = 20, total_cost = 11
+SET product_id = 'e1200000-0000-4000-8000-000000000011',
+    quality_status = 'released', unit_cost = 20, total_cost = 11
 WHERE production_order_id = (
   SELECT production_order_id FROM public.production_order_lifecycle_operations
   WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'
@@ -2945,7 +2917,7 @@ INSERT INTO public.product_lots (
   initial_quantity, quantity, remaining_value, expiration_date, status
 ) VALUES (
   'e1620000-0000-4000-8000-000000000005',
-  'e1200000-0000-4000-8000-000000000007',
+  'e1200000-0000-4000-8000-000000000011',
   'LFC-OVERCONSUMPTION-SOURCE',
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'),
@@ -2968,7 +2940,7 @@ SELECT public.transition_production_order_lifecycle(
 SELECT public.start_production_order_with_measured_product_withdrawals(
   (SELECT production_order_id FROM public.production_order_lifecycle_operations
    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'),
-  '[{"productId":"e1200000-0000-4000-8000-000000000007","quantity":0.52}]'::jsonb,
+  '[{"productId":"e1200000-0000-4000-8000-000000000011","quantity":0.52}]'::jsonb,
   'e1500000-0000-4000-8000-000000000064'
 );
 SELECT public.confirm_production_order_product_lot_withdrawals(

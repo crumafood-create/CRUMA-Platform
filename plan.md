@@ -1065,3 +1065,5 @@ Filling-cycle CI #4445 validated the purchased-lot transfer fixture and reached 
 - Ajuste del fixture después del diagnóstico: mantener el producto preparado original evita que el lote simulado quede ligado a una salida de otro producto. Los tres lotes previos de ese producto se marcan agotados tras sus aserciones ya completadas; las dos órdenes del caso quedan entonces aisladas frente a un único lote de 550 g, sin cambiar las comprobaciones anteriores. CI debe validar el fixture final.
 
 - Corrección del ciclo de fixture: agotar los lotes históricos por UPDATE impedía que la salida preparada sintética superara su guarda de Calidad. La tanda compartida ahora usa un producto de prueba dedicado y la salida de origen queda ligada al mismo producto; así se aíslan lotes anteriores manteniendo válida la verificación de liberación. CI #4471 debe confirmar SQL, concurrencia y tipos.
+
+- CI #4478 pasó en el head `0e766280258bbfa10c67dd888135a2dfb85881d6`: pruebas SQL y de concurrencia, tipos generados, compilación y Storybook. Sigue pendiente verificar en navegador dos órdenes que compartan la tanda; la migración remota no se aplicó.

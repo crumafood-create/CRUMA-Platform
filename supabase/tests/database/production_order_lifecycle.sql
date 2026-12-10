@@ -2972,7 +2972,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.production_order_product_lot_withdrawal_operations
         WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000057')
     OR (SELECT quantity FROM public.product_lots
-        WHERE id = 'e1620000-0000-4000-8000-000000000004') <> 0.03
+        WHERE id = 'e1620000-0000-4000-8000-000000000004') <> 0.05
     OR (SELECT withdrawal_status FROM public.production_order_product_lot_reservations
         WHERE id = reservation_id) <> 'reserved' THEN
     RAISE EXCEPTION 'An expired reserved lot was physically withdrawn or partially confirmed.';

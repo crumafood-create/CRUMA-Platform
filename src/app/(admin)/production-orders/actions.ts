@@ -626,7 +626,7 @@ export async function correctApprovedIntermediateOverconsumptionAsReturnedSurplu
     throw new Error('La clave de corrección no es válida.');
   }
   const { error } = await supabase.rpc(
-    'correct_approved_production_intermediate_overconsumption_as_returned_surplus',
+    'correct_approved_production_intermediate_overconsumption_as_ret',
     {
       p_production_order_item_id: productionOrderItemId,
       p_reservation_id: reservationId,

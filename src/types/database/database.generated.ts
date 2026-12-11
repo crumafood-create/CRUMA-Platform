@@ -188,7 +188,64 @@ export type Database = {
           user_agent?: string | null
           user_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "production_intermediate_consumption_corrections_corrected_by_fkey"
+            columns: ["corrected_by"]
+            isOneToOne: false
+            referencedRelation: "dashboard_top_customers"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_corrections_corrected_by_fkey"
+            columns: ["corrected_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_corrections_original_review_id_fkey"
+            columns: ["original_review_id"]
+            isOneToOne: true
+            referencedRelation: "production_intermediate_consumption_reviews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_corrections_production_order_id_fkey"
+            columns: ["production_order_id"]
+            isOneToOne: false
+            referencedRelation: "production_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_corrections_production_order_item_id_fkey"
+            columns: ["production_order_item_id"]
+            isOneToOne: true
+            referencedRelation: "production_order_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_corrections_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: true
+            referencedRelation: "production_order_product_lot_reservations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_corrections_source_product_lot_id_fkey"
+            columns: ["source_product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_pick_suggestions"
+            referencedColumns: ["lot_id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_corrections_source_product_lot_id_fkey"
+            columns: ["source_product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "product_lots"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       admin_permissions: {
         Row: {
@@ -5971,6 +6028,52 @@ export type Database = {
           },
         ]
       }
+      production_intermediate_consumption_corrections: {
+        Row: {
+          conservation_evidence: string
+          corrected_at: string
+          corrected_by: string
+          corrected_incorporated_quantity: number
+          correction_reason: string
+          id: string
+          idempotency_key: string
+          original_expiration_date: string | null
+          original_lot_number: string
+          original_review_id: string
+          original_review_reason: string
+          previous_incorporated_quantity: number
+          production_order_id: string
+          production_order_item_id: string
+          recipe_quantity: number
+          reservation_id: string
+          returned_quantity: number
+          returned_value: number
+          source_product_lot_id: string
+        }
+        Insert: {
+          conservation_evidence: string
+          corrected_at?: string
+          corrected_by: string
+          corrected_incorporated_quantity: number
+          correction_reason: string
+          id?: string
+          idempotency_key: string
+          original_expiration_date?: string | null
+          original_lot_number: string
+          original_review_id: string
+          original_review_reason: string
+          previous_incorporated_quantity: number
+          production_order_id: string
+          production_order_item_id: string
+          recipe_quantity: number
+          reservation_id: string
+          returned_quantity: number
+          returned_value: number
+          source_product_lot_id: string
+        }
+        Update: Partial<Database['public']['Tables']['production_intermediate_consumption_corrections']['Insert']>
+        Relationships: []
+      }
       production_lines: {
         Row: {
           created_at: string
@@ -10138,6 +10241,16 @@ export type Database = {
           p_idempotency_key: string
           p_production_order_item_id: string
           p_reason: string
+        }
+        Returns: string
+      }
+      correct_approved_production_intermediate_overconsumption_as_returned_surplus: {
+        Args: {
+          p_conservation_evidence: string
+          p_correction_reason: string
+          p_idempotency_key: string
+          p_production_order_item_id: string
+          p_reservation_id: string
         }
         Returns: string
       }

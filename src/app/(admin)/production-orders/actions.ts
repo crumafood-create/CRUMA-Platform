@@ -601,3 +601,41 @@ export async function approveIntermediateOverconsumption(
   revalidatePath('/production-orders');
   revalidatePath('/qa');
 }
+
+export async function correctApprovedIntermediateOverconsumptionAsReturnedSurplus(
+  productionOrderItemId: string,
+  formData: FormData,
+): Promise<void> {
+  const { supabase } = await requireTypedAuthorizedAction(
+    PERMISSIONS.PRODUCTION_ORDER_COMPLETE,
+  );
+  const reservationId = formData.get('reservation_id');
+  const correctionReason = formData.get('correction_reason');
+  const conservationEvidence = formData.get('conservation_evidence');
+  const idempotencyKey = formData.get('idempotency_key');
+  if (typeof reservationId !== 'string' || !reservationId.trim()) {
+    throw new Error('Selecciona el lote al que se devolverán los 20 g.');
+  }
+  if (typeof correctionReason !== 'string' || !correctionReason.trim()) {
+    throw new Error('Describe por qué se corrige el consumo registrado.');
+  }
+  if (typeof conservationEvidence !== 'string' || !conservationEvidence.trim()) {
+    throw new Error('Registra evidencia positiva de que el sobrante se conservó correctamente.');
+  }
+  if (typeof idempotencyKey !== 'string' || !idempotencyKey.trim()) {
+    throw new Error('La clave de corrección no es válida.');
+  }
+  const { error } = await supabase.rpc(
+    'correct_approved_production_intermediate_overconsumption_as_returned_surplus',
+    {
+      p_production_order_item_id: productionOrderItemId,
+      p_reservation_id: reservationId,
+      p_correction_reason: correctionReason.trim(),
+      p_conservation_evidence: conservationEvidence.trim(),
+      p_idempotency_key: idempotencyKey,
+    },
+  );
+  if (error) throw new Error(error.message);
+  revalidatePath('/production-orders');
+  revalidatePath('/qa');
+}

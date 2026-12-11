@@ -3204,7 +3204,8 @@ WHERE production_order_id = (
 );
 INSERT INTO public.product_lots (
   id, product_id, lot_number, production_order_id, production_output_id,
-  initial_quantity, quantity, remaining_value, expiration_date, status
+  initial_quantity, quantity, remaining_value, expiration_date, status,
+  inventory_location_id
 ) VALUES (
   'e1620000-0000-4000-8000-000000000005',
   'e1200000-0000-4000-8000-000000000011',
@@ -3215,7 +3216,8 @@ INSERT INTO public.product_lots (
     SELECT production_order_id FROM public.production_order_lifecycle_operations
     WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000049'
   )),
-  0.55, 0.55, 11, CURRENT_DATE + 30, 'available'
+  0.55, 0.55, 11, CURRENT_DATE + 30, 'available',
+  'e1670000-0000-4000-8000-000000000001'
 );
 SET LOCAL ROLE authenticated;
 SELECT public.create_production_order_draft(
@@ -3286,6 +3288,81 @@ SELECT public.approve_production_intermediate_overconsumption(
   'Jefe de Producción aprobó 20 g extra incorporados tras revisar el pesaje.',
   'e1500000-0000-4000-8000-000000000067'
 );
+SAVEPOINT overconsumption_return_correction;
+SELECT public.correct_approved_production_intermediate_overconsumption_as_returned_surplus(
+  (SELECT id FROM public.production_order_items WHERE production_order_id = (
+    SELECT production_order_id FROM public.production_order_lifecycle_operations
+    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'
+  )),
+  (SELECT id FROM public.production_order_product_lot_reservations WHERE production_order_id = (
+    SELECT production_order_id FROM public.production_order_lifecycle_operations
+    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'
+  )),
+  'Corrección de prueba: los 20 g no se incorporaron; devolver al lote de origen.',
+  'folio=QA-SIM-CORRECTION-01; lectura refrigerada conforme al registro de prueba',
+  'e1500000-0000-4000-8000-000000000068'
+);
+SELECT public.correct_approved_production_intermediate_overconsumption_as_returned_surplus(
+  (SELECT id FROM public.production_order_items WHERE production_order_id = (
+    SELECT production_order_id FROM public.production_order_lifecycle_operations
+    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'
+  )),
+  (SELECT id FROM public.production_order_product_lot_reservations WHERE production_order_id = (
+    SELECT production_order_id FROM public.production_order_lifecycle_operations
+    WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062'
+  )),
+  'Corrección de prueba: los 20 g no se incorporaron; devolver al lote de origen.',
+  'folio=QA-SIM-CORRECTION-01; lectura refrigerada conforme al registro de prueba',
+  'e1500000-0000-4000-8000-000000000068'
+);
+DO $test$
+DECLARE
+  order_id uuid;
+  reservation_id uuid;
+BEGIN
+  SELECT production_order_id INTO order_id FROM public.production_order_lifecycle_operations
+  WHERE idempotency_key = 'e1500000-0000-4000-8000-000000000062';
+  SELECT id INTO reservation_id FROM public.production_order_product_lot_reservations
+  WHERE production_order_id = order_id;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.production_order_items
+    WHERE production_order_id = order_id AND planned_quantity = 0.5
+      AND consumed_quantity = 0.5
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.production_order_product_lot_reservations
+    WHERE id = reservation_id AND reserved_quantity = 0.52
+      AND consumed_quantity = 0.5 AND surplus_quantity = 0.02
+      AND reserved_value = 10.4 AND consumed_value = 10 AND surplus_value = 0.4
+      AND surplus_disposition = 'returned_to_source'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.product_lots
+    WHERE id = 'e1620000-0000-4000-8000-000000000005'
+      AND quantity = 0.05 AND remaining_value = 1
+      AND expiration_date = CURRENT_DATE + 30
+      AND approved_storage_condition = 'refrigerated'
+  ) OR (
+    SELECT count(*) FROM public.inventory_movements
+    WHERE reference_type = 'production_intermediate_surplus_return'
+      AND reference_id = reservation_id AND quantity = 0.02
+  ) <> 1 OR (
+    SELECT count(*) FROM public.production_intermediate_consumption_corrections
+    WHERE production_order_id = order_id
+      AND production_order_item_id = (
+        SELECT id FROM public.production_order_items WHERE production_order_id = order_id
+      ) AND returned_quantity = 0.02
+      AND returned_value = 0.4
+      AND original_lot_number = 'LFC-OVERCONSUMPTION-SOURCE'
+      AND original_expiration_date = CURRENT_DATE + 30
+  ) <> 1 OR (
+    SELECT count(*) FROM public.production_intermediate_consumption_reviews
+    WHERE production_order_id = order_id AND incorporated_quantity = 0.52
+  ) <> 1 THEN
+    RAISE EXCEPTION 'The approved but unincorporated 20 g were not corrected, audited, and returned idempotently.';
+  END IF;
+END;
+$test$;
+ROLLBACK TO SAVEPOINT overconsumption_return_correction;
+SET LOCAL ROLE authenticated;
 SELECT public.approve_production_intermediate_overconsumption(
   (SELECT id FROM public.production_order_items WHERE production_order_id = (
     SELECT production_order_id FROM public.production_order_lifecycle_operations

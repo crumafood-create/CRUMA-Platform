@@ -22,6 +22,7 @@ import {
   returnIntermediateSurplusToSourceLot,
   recordIntermediateSurplusUnresolved,
   approveIntermediateOverconsumption,
+  correctApprovedIntermediateOverconsumptionAsReturnedSurplus,
 } from '../actions';
 
 
@@ -116,6 +117,7 @@ export default async function ProductionOrderPage({
 
   const costSettlementIdempotencyKey =
     crypto.randomUUID();
+  const overconsumptionCorrectionIdempotencyKey = crypto.randomUUID();
 
   const { data: order } = await supabase
     .from('production_orders')
@@ -236,10 +238,21 @@ export default async function ProductionOrderPage({
     reviewed_at: string;
     reviewed_by: string;
   }>();
+  let overconsumptionCorrectionByItem = new Map<string, {
+    returned_quantity: number;
+    returned_value: number;
+    original_lot_number: string;
+    original_expiration_date: string | null;
+    original_review_reason: string;
+    correction_reason: string;
+    conservation_evidence: string;
+    corrected_at: string;
+    corrected_by: string;
+  }>();
 
   const { data: orderMassReservations, error: orderMassReservationsError } = await supabase
     .from('production_order_product_lot_reservations')
-    .select('id, production_order_item_id, product_lot_id, reserved_quantity, surplus_quantity, surplus_disposition, surplus_disposition_reason, withdrawal_status')
+    .select('id, production_order_item_id, product_lot_id, reserved_quantity, consumed_quantity, reserved_value, consumed_value, surplus_quantity, surplus_value, surplus_disposition, surplus_disposition_reason, withdrawal_status')
     .eq('production_order_id', order.id)
     .order('product_lot_id');
   if (orderMassReservationsError) {
@@ -356,6 +369,15 @@ export default async function ProductionOrderPage({
     overconsumptionReviewByItem = new Map((reviewRows ?? []).map((review) => [
       review.production_order_item_id,
       { reason: review.reason, reviewed_at: review.reviewed_at, reviewed_by: review.reviewed_by },
+    ]));
+    const { data: correctionRows, error: correctionError } = await supabase
+      .from('production_intermediate_consumption_corrections')
+      .select('production_order_item_id, returned_quantity, returned_value, original_lot_number, original_expiration_date, original_review_reason, correction_reason, conservation_evidence, corrected_at, corrected_by')
+      .eq('production_order_id', order.id);
+    if (correctionError) throw new Error('No fue posible consultar las correcciones del sobreconsumo.');
+    overconsumptionCorrectionByItem = new Map((correctionRows ?? []).map((correction) => [
+      correction.production_order_item_id,
+      correction,
     ]));
     const lotRows = (lots ?? []) as unknown as Array<{
       id: string | null;
@@ -652,7 +674,7 @@ export default async function ProductionOrderPage({
                       return (
                         <div className={`mt-3 rounded border p-3 text-sm ${review ? 'border-green-300 bg-green-50' : 'border-amber-300 bg-amber-50'}`}>
                           <p className="font-semibold">
-                            Sobreconsumo incorporado: {excess} {massProduct.unitLabel} por encima de receta.
+                            Sobreconsumo registrado: {excess} {massProduct.unitLabel} por encima de receta; confirma si realmente se incorporó.
                           </p>
                           {review ? (
                             <p className="mt-1">
@@ -672,6 +694,73 @@ export default async function ProductionOrderPage({
                             </form>
                           )}
                         </div>
+                      );
+                    })() : null}
+                  {order.production_status === 'completed'
+                    && massProduct?.familySlug === 'ingredientes-preparados'
+                    && overconsumptionCorrectionByItem.has(item.id) ? (() => {
+                      const correction = overconsumptionCorrectionByItem.get(item.id)!;
+                      return (
+                        <div className="mt-3 rounded border border-green-300 bg-green-50 p-3 text-sm">
+                          <p className="font-semibold">
+                            Consumo corregido: {correction.returned_quantity} {massProduct.unitLabel} no se incorporaron y se devolvieron al lote {correction.original_lot_number}.
+                          </p>
+                          <p className="mt-1">
+                            Incorporado a la orden: {consumed} {massProduct.unitLabel} · Valor devuelto: ${Number(correction.returned_value).toFixed(2)} MXN
+                            {correction.original_expiration_date
+                              ? ` · Caducidad conservada: ${new Date(`${correction.original_expiration_date}T00:00:00`).toLocaleDateString('es-MX')}`
+                              : ' · Sin caducidad registrada'}
+                          </p>
+                          <p className="mt-1">Corregido {new Date(correction.corrected_at).toLocaleString('es-MX')} · {correction.correction_reason}</p>
+                          <p className="mt-1">Evidencia de conservación: {correction.conservation_evidence}</p>
+                          <p className="mt-1 text-gray-700">Revisión previa conservada como historial: {correction.original_review_reason}. La corrección deja constancia de que el excedente no se incorporó.</p>
+                        </div>
+                      );
+                    })() : null}
+                  {order.production_status === 'completed'
+                    && massProduct?.familySlug === 'ingredientes-preparados'
+                    && consumed > required
+                    && overconsumptionReviewByItem.has(item.id)
+                    && !overconsumptionCorrectionByItem.has(item.id)
+                    && !currentCost
+                    && massOutput?.quality_status !== 'released' ? (() => {
+                      const excess = Number((consumed - required).toFixed(4));
+                      const eligibleReturnLots = (orderMassReservations ?? []).flatMap((reservation) => {
+                        if (reservation.production_order_item_id !== item.id
+                          || reservation.consumed_quantity === null
+                          || Number(reservation.consumed_quantity) < excess
+                          || Number(reservation.surplus_quantity ?? 0) !== 0
+                          || reservation.surplus_disposition !== null
+                          || reservation.reserved_value === null) return [];
+                        const lot = orderLotById.get(reservation.product_lot_id);
+                        return lot?.lot_number ? [{ reservationId: reservation.id, lotNumber: lot.lot_number, expirationDate: lot.expiration_date }] : [];
+                      });
+                      if (eligibleReturnLots.length === 0) return null;
+                      return (
+                        <form action={correctApprovedIntermediateOverconsumptionAsReturnedSurplus.bind(null, item.id)} className="mt-3 grid gap-2 rounded border border-blue-300 bg-blue-50 p-3 text-sm">
+                          <p>Si el excedente no se incorporó, corrige el consumo y devuélvelo al lote de origen. La devolución conserva su valor y caducidad.</p>
+                          <label>
+                            Lote de origen del sobrante
+                            <select name="reservation_id" required className="mt-1 block w-full rounded border px-3 py-2">
+                              <option value="">Selecciona el lote retirado</option>
+                              {eligibleReturnLots.map((lot) => <option key={lot.reservationId} value={lot.reservationId}>
+                                {lot.lotNumber} · caduca {lot.expirationDate ? new Date(`${lot.expirationDate}T00:00:00`).toLocaleDateString('es-MX') : 'sin fecha registrada'}
+                              </option>)}
+                            </select>
+                          </label>
+                          <label>
+                            Motivo de la corrección
+                            <textarea name="correction_reason" required maxLength={500} rows={2} className="mt-1 block w-full rounded border px-3 py-2" defaultValue={`Corrección: ${excess} ${massProduct.unitLabel} se pesaron pero no se incorporaron a esta orden.`} />
+                          </label>
+                          <label>
+                            Evidencia positiva de conservación del sobrante
+                            <textarea name="conservation_evidence" required maxLength={500} rows={2} className="mt-1 block w-full rounded border px-3 py-2" placeholder="Registra evidencia real de tiempo, temperatura y condición del producto." />
+                          </label>
+                          <input name="idempotency_key" type="hidden" value={overconsumptionCorrectionIdempotencyKey} />
+                          <button type="submit" className="justify-self-start rounded border border-blue-700 px-3 py-2 text-blue-900">
+                            Corregir consumo y devolver al lote
+                          </button>
+                        </form>
                       );
                     })() : null}
                 </div>

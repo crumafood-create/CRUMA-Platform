@@ -16,6 +16,7 @@ export async function recordCheeseCut(
       p_stick_weight_kg: number;
       p_trim_weight_kg: number;
       p_waste_weight_kg: number;
+      p_expiration_date: string;
       p_idempotency_key: string;
       p_reason: string;
     }) => Promise<{ data: string | null; error: { message: string } | null }>;
@@ -30,6 +31,7 @@ export async function recordCheeseCut(
     p_stick_weight_kg: request.stickWeightKg,
     p_trim_weight_kg: request.trimWeightKg,
     p_waste_weight_kg: request.wasteWeightKg,
+    p_expiration_date: request.expirationDate,
     p_idempotency_key: request.idempotencyKey,
     p_reason: request.reason,
   });
@@ -49,6 +51,7 @@ export async function recordCheeseGrating(
       p_source_quantity_kg: number;
       p_grated_weight_kg: number;
       p_waste_weight_kg: number;
+      p_expiration_date: string | null;
       p_idempotency_key: string;
       p_reason: string;
     }) => Promise<{ data: string | null; error: { message: string } | null }>;
@@ -59,6 +62,7 @@ export async function recordCheeseGrating(
     p_source_quantity_kg: request.sourceQuantityKg,
     p_grated_weight_kg: request.gratedWeightKg,
     p_waste_weight_kg: request.wasteWeightKg,
+    p_expiration_date: null,
     p_idempotency_key: request.idempotencyKey,
     p_reason: request.reason,
   });
@@ -78,6 +82,7 @@ export async function recordHamGrating(
       p_source_quantity_kg: number;
       p_grated_weight_kg: number;
       p_waste_weight_kg: number;
+      p_expiration_date: string;
       p_idempotency_key: string;
       p_reason: string;
     }) => Promise<{ data: string | null; error: { message: string } | null }>;
@@ -88,6 +93,7 @@ export async function recordHamGrating(
     p_source_quantity_kg: request.sourceQuantityKg,
     p_grated_weight_kg: request.gratedWeightKg,
     p_waste_weight_kg: request.wasteWeightKg,
+    p_expiration_date: request.expirationDate,
     p_idempotency_key: request.idempotencyKey,
     p_reason: request.reason,
   });

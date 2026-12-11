@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  allocateIntermediateLotsFefo,
   assertProductionStatus,
   canCancelProductionOrder,
   calculateRequiredQuantity,
+  getIntermediateProductStockStatus,
   getPendingIngredientStockStatus,
   sumAvailableStock,
   toProductionOrderState,
@@ -58,6 +60,57 @@ describe('contrato tipado de órdenes de producción', () => {
       shortageQuantity: 15,
       sufficient: false,
     });
+  });
+
+  it('distingue la existencia física del saldo costeado consumible', () => {
+    expect(getIntermediateProductStockStatus(0.05, 0.05, [
+      { quantity: 0.2, remaining_value: 20 },
+      { quantity: 0.1, remaining_value: null },
+    ])).toEqual({
+      pendingQuantity: 0,
+      shortageQuantity: 0,
+      sufficient: true,
+      physicalQuantity: 0.3,
+      valuedQuantity: 0.2,
+      unvaluedQuantity: 0.1,
+    });
+  });
+
+  it('calcula el faltante costeado aunque haya saldo físico sin valor conocido', () => {
+    expect(getIntermediateProductStockStatus(0.05, 0, [
+      { quantity: 0.03, remaining_value: 3 },
+      { quantity: 0.04, remaining_value: null },
+    ])).toEqual({
+      pendingQuantity: 0.05,
+      shortageQuantity: 0.02,
+      sufficient: false,
+      physicalQuantity: 0.07,
+      valuedQuantity: 0.03,
+      unvaluedQuantity: 0.04,
+    });
+  });
+
+  it('asigna primero la caducidad mas proxima y desempata por menor saldo, omitiendo lotes sin costo', () => {
+    expect(allocateIntermediateLotsFefo([{ productId: 'mass', quantity: 1 }], [
+      { id: 'later', product_id: 'mass', lot_number: 'L-03', quantity: 0.1, expiration_date: '2026-12-05', remaining_value: 10 },
+      { id: 'larger', product_id: 'mass', lot_number: 'L-02', quantity: 0.7, expiration_date: '2026-11-30', remaining_value: 70 },
+      { id: 'smaller', product_id: 'mass', lot_number: 'L-01', quantity: 0.4, expiration_date: '2026-11-30', remaining_value: 40 },
+      { id: 'unvalued', product_id: 'mass', lot_number: 'L-00', quantity: 0.2, expiration_date: '2026-11-29', remaining_value: null },
+    ])).toEqual([
+      { productLotId: 'smaller', productId: 'mass', lotNumber: 'L-01', quantity: 0.4 },
+      { productLotId: 'larger', productId: 'mass', lotNumber: 'L-02', quantity: 0.6 },
+    ]);
+  });
+
+  it('reparte la cantidad requerida entre lotes consecutivos del mismo producto', () => {
+    expect(allocateIntermediateLotsFefo([{ productId: 'cheese', quantity: 0.5 }], [
+      { id: 'first', product_id: 'cheese', lot_number: 'C-01', quantity: 0.2, expiration_date: '2026-11-30', remaining_value: 4 },
+      { id: 'second', product_id: 'cheese', lot_number: 'C-02', quantity: 0.4, expiration_date: '2026-12-01', remaining_value: 8 },
+      { id: 'other-product', product_id: 'ham', lot_number: 'H-01', quantity: 0.5, expiration_date: '2026-11-29', remaining_value: 10 },
+    ])).toEqual([
+      { productLotId: 'first', productId: 'cheese', lotNumber: 'C-01', quantity: 0.2 },
+      { productLotId: 'second', productId: 'cheese', lotNumber: 'C-02', quantity: 0.3 },
+    ]);
   });
 
   it('valida el estado al construir la vista operativa de una orden', () => {

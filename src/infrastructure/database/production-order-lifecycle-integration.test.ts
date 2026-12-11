@@ -128,7 +128,7 @@ describe(
 
         const createSignature =
           'public.create_production_order_draft' +
-          '(uuid,integer,text,uuid)';
+          '(uuid,numeric,text,uuid)';
 
         const transitionSignature =
           'public.transition_production_order_lifecycle' +

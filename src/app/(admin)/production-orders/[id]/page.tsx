@@ -674,7 +674,9 @@ export default async function ProductionOrderPage({
                       return (
                         <div className={`mt-3 rounded border p-3 text-sm ${review ? 'border-green-300 bg-green-50' : 'border-amber-300 bg-amber-50'}`}>
                           <p className="font-semibold">
-                            Sobreconsumo registrado: {excess} {massProduct.unitLabel} por encima de receta; confirma si realmente se incorporó.
+                            {review
+                              ? `Sobreconsumo revisado y autorizado para incorporarse a esta orden: ${excess} ${massProduct.unitLabel} por encima de receta.`
+                              : `Sobreconsumo pendiente de revisión: ${excess} ${massProduct.unitLabel} por encima de receta. Confirma si realmente se incorporó.`}
                           </p>
                           {review ? (
                             <p className="mt-1">

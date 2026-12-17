@@ -67,6 +67,25 @@ interface PreparationOperation {
   created_at: string;
 }
 
+interface PreparedProductTransfer {
+  raw_material_lot_id: string;
+  product_lot_id: string;
+  transfer_type: string;
+}
+
+interface PreparedProductLot {
+  id: string;
+  quantity: number;
+  remaining_value: number | null;
+  expiration_date: string | null;
+  status: string;
+  inventory_location_id: string | null;
+}
+
+interface TrimLot extends Lot {
+  status: string;
+}
+
 function unitOf(material: Material): Unit | null {
   const unit = material.units_of_measure;
   return Array.isArray(unit) ? unit[0] ?? null : unit;
@@ -74,6 +93,15 @@ function unitOf(material: Material): Unit | null {
 
 function normalized(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function getRequiredPreparationExpirationDate(): string {
+  const localToday = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+  const expiration = new Date(`${localToday}T00:00:00.000Z`);
+  expiration.setUTCDate(expiration.getUTCDate() + 7);
+  return expiration.toISOString().slice(0, 10);
 }
 
 function isMassUnit(material: Material): boolean {
@@ -85,6 +113,16 @@ function lotStatusLabel(status: string | undefined): string {
   if (status === 'available') return 'Disponible';
   if (status === 'depleted') return 'Agotado';
   return status ?? 'Estado no disponible';
+}
+
+function preparedProductStatus(lot: PreparedProductLot | undefined, locations: Map<string, InventoryLocation>): string {
+  if (!lot || Number(lot.quantity) <= 0 || lot.status !== 'available') return 'Agotado';
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+  if (lot.expiration_date && lot.expiration_date < today) return `Vencido · no disponible · caducó ${lot.expiration_date}`;
+  const locationName = lot.inventory_location_id ? locations.get(lot.inventory_location_id)?.name : null;
+  return `Disponible en inventario · caduca ${lot.expiration_date ?? 'sin fecha'} · ${locationName ?? 'sin ubicación'}`;
 }
 
 function conditionLabel(condition: string | null): string {
@@ -134,10 +172,11 @@ function materialOptions(
 export default async function CheesePreparationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ cut?: string; grate?: string; ham?: string }>;
+  searchParams: Promise<{ cut?: string; grate?: string; ham?: string; error?: string }>;
 }) {
   const params = await searchParams;
   const supabase = await createTypedClient();
+  const requiredExpirationDate = getRequiredPreparationExpirationDate();
   const [materialsResult, lotsResult, locationsResult] = await Promise.all([
     supabase.from('raw_materials')
       .select('id, name, internal_code, unit_of_measure_id, required_storage_condition, default_storage_use, default_inventory_location_id, units_of_measure(code, name)')
@@ -165,7 +204,7 @@ export default async function CheesePreparationPage({
     })
       && name.includes('queso') && !name.includes('recorte') && !name.includes('rallado');
   });
-  const trimLots = lots.filter((lot) => {
+  const legacyTrimLots = lots.filter((lot) => {
     const name = normalized(materialById.get(lot.raw_material_id)?.name ?? '');
     return isMassUnit(materialById.get(lot.raw_material_id) ?? {
       id: '', name: '', internal_code: null, unit_of_measure_id: null, units_of_measure: null,
@@ -207,6 +246,68 @@ export default async function CheesePreparationPage({
     : { data: [], error: null };
   if (traceLotsResult.error) throw new Error('No fue posible cargar la trazabilidad de los lotes.');
   const traceLotById = new Map((traceLotsResult.data ?? []).map((lot) => [lot.id, lot]));
+  const transferQueryClient = supabase as unknown as {
+    from: (table: 'prepared_ingredient_product_lot_migrations') => {
+      select: (columns: string) => {
+        in: (column: 'raw_material_lot_id', ids: string[]) => Promise<{
+          data: PreparedProductTransfer[] | null;
+          error: { message: string } | null;
+        }>;
+      };
+    };
+  };
+  const directTransfersResult = traceLotIds.length
+    ? await transferQueryClient.from('prepared_ingredient_product_lot_migrations')
+      .select('raw_material_lot_id, product_lot_id, transfer_type')
+      .in('raw_material_lot_id', traceLotIds)
+    : { data: [], error: null };
+  if (directTransfersResult.error) throw new Error('No fue posible consultar el inventario de las preparaciones.');
+  const directTransfers = directTransfersResult.data ?? [];
+  const directProductLotIds = directTransfers.map((transfer) => transfer.product_lot_id);
+  const directLotsQueryClient = supabase as unknown as {
+    from: (table: 'product_lots') => {
+      select: (columns: string) => {
+        in: (column: 'id', ids: string[]) => Promise<{
+          data: PreparedProductLot[] | null;
+          error: { message: string } | null;
+        }>;
+      };
+    };
+  };
+  const directProductLotsResult = directProductLotIds.length
+    ? await directLotsQueryClient.from('product_lots')
+      .select('id, quantity, remaining_value, expiration_date, status, inventory_location_id')
+      .in('id', directProductLotIds)
+    : { data: [], error: null };
+  if (directProductLotsResult.error) throw new Error('No fue posible cargar los lotes preparados disponibles.');
+  const directTransferByRawLotId = new Map(directTransfers.map((transfer) => [transfer.raw_material_lot_id, transfer]));
+  const directProductLotById = new Map((directProductLotsResult.data ?? []).map((lot) => [lot.id, lot]));
+  const mappedTrimLots: TrimLot[] = directTransfers.flatMap((transfer) => {
+    const rawLot = traceLotById.get(transfer.raw_material_lot_id);
+    const productLot = directProductLotById.get(transfer.product_lot_id);
+    const material = rawLot ? materialById.get(rawLot.raw_material_id) : null;
+    if (material?.internal_code !== 'MP-QSO-RECORTE' || !rawLot || !productLot
+      || productLot.status !== 'available' || Number(productLot.quantity) <= 0) return [];
+    return [{
+      id: rawLot.id,
+      raw_material_id: rawLot.raw_material_id,
+      lot_number: rawLot.lot_number,
+      quantity: Number(productLot.quantity),
+      unit_cost: Number(productLot.remaining_value ?? 0) / Number(productLot.quantity),
+      expiration_date: productLot.expiration_date,
+      inventory_location_id: productLot.inventory_location_id,
+      status: productLot.status,
+    }];
+  });
+  const mappedTrimAnchorIds = new Set(mappedTrimLots.map((lot) => lot.id));
+  const trimLots: TrimLot[] = [
+    ...mappedTrimLots,
+    ...legacyTrimLots.filter((lot) => !mappedTrimAnchorIds.has(lot.id)).map((lot) => ({ ...lot, status: 'available' })),
+  ].sort((left, right) => {
+    if (left.expiration_date === null) return right.expiration_date === null ? 0 : 1;
+    if (right.expiration_date === null) return -1;
+    return left.expiration_date.localeCompare(right.expiration_date) || left.quantity - right.quantity;
+  });
   return (
     <main className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -218,18 +319,23 @@ export default async function CheesePreparationPage({
         <Link href="/production-orders"><Button variant="outline">Volver a producción</Button></Link>
       </header>
 
+      {params.error ? (
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">
+          No se pudo registrar la preparación: {params.error.slice(0, 300)}
+        </p>
+      ) : null}
       {params.ham ? (
         <p role="status" className="rounded-lg border border-green-300 bg-green-50 p-3 text-green-900">
-          Rallado de jamón registrado. El lote está en cuarentena y espera la inspección de Calidad.
+          Rallado de jamon registrado y disponible en inventario de producto intermedio.
         </p>
       ) : params.cut || params.grate ? (
         <p role="status" className="rounded-lg border border-green-300 bg-green-50 p-3 text-green-900">
-          Preparación registrada. La operación y sus movimientos son idempotentes por solicitud.
+          Preparacion registrada. Los productos habilitados quedan disponibles en inventario con fecha interna de 7 dias.
         </p>
       ) : null}
       <aside className="rounded-lg border bg-white p-4 text-sm">
         <h2 className="font-semibold">Antes de empezar</h2>
-        <p className="mt-1">Las condiciones y destinos se configuran por material en el catálogo. Aquí se muestran como referencia de solo lectura; una salida preparada queda en cuarentena hasta Calidad y conserva su condición aprobada. Queso y jamón rallados se conservan refrigerados. Las preparaciones de ingredientes no se congelan.</p>
+        <p className="mt-1">Todas las salidas aprovechables quedan disponibles como producto intermedio, con lote, costo y caducidad obligatoria a 7 días. La conservación y el destino siguen la condición del ingrediente de origen; los productos fríos se refrigeran y los secos se almacenan en secos. Las preparaciones no se congelan ni pasan por inspección de Calidad.</p>
         <ul className="mt-3 space-y-1">
           {materials.filter((material) => ['MP-PAL-QUESO-PARTY', 'MP-PAL-QUESO-TRAD', 'MP-QSO-RECORTE', 'MP-QSO-RALLADO', 'MP-JAM-RALLADO'].includes(material.internal_code ?? '')).map((material) => (
             <li key={material.id}><span className="font-medium">{material.name}:</span> {materialDestinationLabel(material, locationById)}</li>
@@ -246,9 +352,13 @@ export default async function CheesePreparationPage({
         <Card>
           <CardContent className="space-y-4 p-6">
             <h2 className="text-xl font-bold">Corte de queso</h2>
-            <p className="text-sm text-brand-gray-75">Registra los pesos reales. El recorte y la merma quedan separados; cualquier diferencia sin asignar se muestra en el historial.</p>
+            <p className="text-sm text-brand-gray-75">Registra los pesos reales. Los palitos quedan disponibles de inmediato; el recorte y la merma se registran por separado.</p>
             <form action={recordCheeseCutAction} className="grid gap-4 md:grid-cols-2">
               <input type="hidden" name="idempotency_key" value={crypto.randomUUID()} />
+              <label className="block space-y-1 text-sm font-medium">Caducidad interna (7 dí­as; obligatoria)
+                <input name="expiration_date" type="date" defaultValue={requiredExpirationDate} min={requiredExpirationDate} max={requiredExpirationDate} required className="w-full rounded border p-3" />
+                <span className="block text-xs font-normal text-brand-gray-75">Debe ser exactamente siete dÃ­as calendario desde la preparaciÃ³n; no se permiten excepciones.</span>
+              </label>
               <label className="block space-y-1 text-sm font-medium md:col-span-2">Lote de queso · kg
                 <select name="source_lot_id" required className="w-full rounded border p-3">
                   <option value="">Seleccionar lote disponible</option>
@@ -260,9 +370,9 @@ export default async function CheesePreparationPage({
                   <option value="">Seleccionar</option><option value="party">Party</option><option value="traditional">Tradicional</option>
                 </select>
               </label>
-              <label className="block space-y-1 text-sm font-medium">Existencia de salida · palitos en piezas
+              <label className="block space-y-1 text-sm font-medium">Producto intermedio de salida · palitos en piezas
                 <select name="stick_material_id" required className="w-full rounded border p-3">
-                  <option value="">Seleccionar la materia prima de palitos</option>
+                  <option value="">Seleccionar producto de palitos</option>
                   {materialOptions(availableMaterials, locationById, (material) => ['pza', 'pieza'].includes(unitOf(material)?.code ?? '') && normalized(material.name).includes('palito'))}
                 </select>
               </label>
@@ -298,18 +408,18 @@ export default async function CheesePreparationPage({
         <Card>
           <CardContent className="space-y-4 p-6">
             <h2 className="text-xl font-bold">Rallado de recorte</h2>
-            <p className="text-sm text-brand-gray-75">Consume un lote de recorte y registra el peso rallado y la merma por separado.</p>
+            <p className="text-sm text-brand-gray-75">Consume un lote de recorte intermedio y registra el peso rallado y la merma por separado. El queso rallado conserva la caducidad del recorte.</p>
             <form action={recordCheeseGratingAction} className="grid gap-4 md:grid-cols-2">
               <input type="hidden" name="idempotency_key" value={crypto.randomUUID()} />
               <label className="block space-y-1 text-sm font-medium md:col-span-2">Lote de recorte de queso · kg
                 <select name="trim_lot_id" required className="w-full rounded border p-3">
                   <option value="">Seleccionar recorte disponible</option>
-                  {trimLots.map((lot) => <option key={lot.id} value={lot.id}>{materialById.get(lot.raw_material_id)?.name} · {lot.lot_number} · {Number(lot.quantity).toFixed(4)} kg · ${Number(lot.unit_cost).toFixed(4)}/kg</option>)}
+                  {trimLots.map((lot) => <option key={lot.id} value={lot.id}>{materialById.get(lot.raw_material_id)?.name} · {lot.lot_number} · {Number(lot.quantity).toFixed(4)} kg · caduca {lot.expiration_date ?? 'sin fecha'} · ${Number(lot.unit_cost).toFixed(4)}/kg</option>)}
                 </select>
               </label>
               <label className="block space-y-1 text-sm font-medium">Existencia de salida · queso rallado en kg
                 <select name="grated_material_id" required className="w-full rounded border p-3">
-                  <option value="">Seleccionar la materia prima de queso rallado</option>
+                  <option value="">Seleccionar producto intermedio de queso rallado</option>
                   {materialOptions(availableMaterials, locationById, (material) => isMassUnit(material) && normalized(material.name).includes('queso') && normalized(material.name).includes('rallado'))}
                 </select>
               </label>
@@ -334,17 +444,21 @@ export default async function CheesePreparationPage({
       <section className="space-y-5">
         <div>
           <h2 className="text-2xl font-bold">Preparación de jamón</h2>
-          <p className="text-sm text-brand-gray-75">La condición y el destino habitual del jamón rallado se consultan en la configuración del material y no se eligen durante la preparación. El lote queda en cuarentena hasta Calidad; los ingredientes preparados no se congelan.</p>
+          <p className="text-sm text-brand-gray-75">El jamon rallado queda disponible en su ubicacion refrigerada configurada. La fecha interna es obligatoria y fija a 7 dias; los ingredientes preparados no se congelan.</p>
         </div>
         <Card>
           <CardContent className="space-y-4 p-6">
             <h2 className="text-xl font-bold">Rallado de jamón</h2>
-            <p className="text-sm text-brand-gray-75">Registra el peso de entrada, el jamón rallado aprovechable y la merma. El lote de salida queda en cuarentena hasta su revisión de Calidad.</p>
+            <p className="text-sm text-brand-gray-75">Registra el peso de entrada, el jamon rallado aprovechable y la merma. La salida queda disponible directamente en inventario de productos intermedios.</p>
             {hamSourceLots.length === 0 || !hamGratedMaterial ? (
               <p className="rounded border bg-amber-50 p-3 text-sm">Para registrar el rallado deben existir Jamón (MP-JAMON) y Jamón rallado (MP-JAM-RALLADO), ambos en kg.</p>
             ) : (
               <form action={recordHamGratingAction} className="grid gap-4 md:grid-cols-2">
                 <input type="hidden" name="ham_idempotency_key" value={crypto.randomUUID()} />
+                <label className="block space-y-1 text-sm font-medium">Caducidad interna (7 dí­as; obligatoria)
+                  <input name="ham_expiration_date" type="date" defaultValue={requiredExpirationDate} min={requiredExpirationDate} max={requiredExpirationDate} required className="w-full rounded border p-3" />
+                  <span className="block text-xs font-normal text-brand-gray-75">Debe ser exactamente siete dÃ­as calendario desde la preparaciÃ³n; no se permiten excepciones.</span>
+                </label>
                 <label className="block space-y-1 text-sm font-medium md:col-span-2">Lote de jamón · kg
                   <select name="ham_source_lot_id" required className="w-full rounded border p-3">
                     <option value="">Seleccionar lote disponible</option>
@@ -352,7 +466,7 @@ export default async function CheesePreparationPage({
                   </select>
                 </label>
                 <input type="hidden" name="ham_grated_material_id" value={hamGratedMaterial.id} />
-                <p className="text-sm">Salida: {hamGratedMaterial.name} · {unitOf(hamGratedMaterial)?.name ?? 'kg'} · destino: {materialDestinationLabel(hamGratedMaterial, locationById)}</p>
+                <p className="text-sm">Producto intermedio: {hamGratedMaterial.name} · {unitOf(hamGratedMaterial)?.name ?? 'kg'} · destino: {materialDestinationLabel(hamGratedMaterial, locationById)}</p>
                 <label className="block space-y-1 text-sm font-medium">Peso de jamón retirado (kg)
                   <input name="ham_source_quantity_kg" type="number" min="0.0001" step="0.0001" required className="w-full rounded border p-3" />
                 </label>
@@ -384,7 +498,7 @@ export default async function CheesePreparationPage({
               <article key={operation.id} className="space-y-2 rounded-xl border bg-white p-4 text-sm">
                 <h3 className="font-bold">{operation.operation_type === 'cut' ? `Corte ${operation.stick_presentation === 'party' ? 'Party' : 'tradicional'}` : (materialById.get(traceLotById.get(operation.source_lot_id)?.raw_material_id ?? '')?.internal_code === 'MP-JAMON' ? 'Rallado de jamón' : 'Rallado de recorte')} · {new Date(operation.created_at).toLocaleString('es-MX')}</h3>
                 <p>Origen: {traceLotById.get(operation.source_lot_id)?.lot_number ?? operation.source_lot_id} · {Number(operation.source_quantity).toFixed(4)} kg · costo asignado ${Number(operation.source_cost).toFixed(4)}</p>
-                <p>Salida: {traceLotById.get(operation.output_lot_id ?? '')?.lot_number ?? 'sin lote'} · {operation.piece_count ? `${operation.piece_count} piezas, ${Number(operation.output_weight_kg).toFixed(4)} kg` : `${Number(operation.output_weight_kg).toFixed(4)} kg`} · costo ${Number(operation.output_cost).toFixed(4)} · {lotStatusLabel(traceLotById.get(operation.output_lot_id ?? '')?.status)}</p>
+                <p>Salida: {traceLotById.get(operation.output_lot_id ?? '')?.lot_number ?? 'sin lote'} · {operation.piece_count ? `${operation.piece_count} piezas, ${Number(operation.output_weight_kg).toFixed(4)} kg` : `${Number(operation.output_weight_kg).toFixed(4)} kg`} · costo ${Number(operation.output_cost).toFixed(4)} · {directTransferByRawLotId.has(operation.output_lot_id ?? '') ? preparedProductStatus(directProductLotById.get(directTransferByRawLotId.get(operation.output_lot_id ?? '')!.product_lot_id), locationById) : lotStatusLabel(traceLotById.get(operation.output_lot_id ?? '')?.status)}</p>
                 {operation.secondary_lot_id ? <p>Recorte: {traceLotById.get(operation.secondary_lot_id)?.lot_number ?? operation.secondary_lot_id} · {Number(operation.secondary_quantity).toFixed(4)} kg · costo ${Number(operation.secondary_cost).toFixed(4)}</p> : null}
                 <p>Merma: {Number(operation.waste_quantity).toFixed(4)} kg · costo ${Number(operation.waste_cost).toFixed(4)}</p>
                 {Number(operation.unexplained_quantity) > 0 ? <p className="font-semibold text-amber-800">Diferencia sin explicar: {Number(operation.unexplained_quantity).toFixed(4)} kg · costo ${Number(operation.unexplained_cost).toFixed(4)}</p> : null}
@@ -397,4 +511,3 @@ export default async function CheesePreparationPage({
     </main>
   );
 }
-

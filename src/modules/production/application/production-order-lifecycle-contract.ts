@@ -47,6 +47,96 @@ export type ProductionOrderMassStartRequest = Readonly<{
   idempotencyKey: string;
 }>;
 
+export type ProductionOrderProductWithdrawal = Readonly<{
+  productId: string;
+  quantity: number;
+}>;
+
+export type ProductionOrderMeasuredStartRequest = Readonly<{
+  productionOrderId: string;
+  productWithdrawals: readonly ProductionOrderProductWithdrawal[];
+  idempotencyKey: string;
+}>;
+
+export type ProductionOrderPhysicalWithdrawalRequest = Readonly<{
+  productionOrderId: string;
+  reservationIds: readonly string[];
+  idempotencyKey: string;
+}>;
+
+export function buildProductionOrderPhysicalWithdrawalRequest(input: {
+  productionOrderId: unknown;
+  reservationIds: unknown;
+  idempotencyKey: unknown;
+}): ProductionOrderPhysicalWithdrawalRequest {
+  const productionOrderId = requiredUuid(input.productionOrderId, 'La orden no es válida.');
+  const idempotencyKey = requiredUuid(input.idempotencyKey, 'La clave de idempotencia no es válida.');
+  if (!Array.isArray(input.reservationIds) || input.reservationIds.length === 0) {
+    throw new Error('Confirma los lotes reservados que retiraste físicamente.');
+  }
+  const reservationIds = input.reservationIds.map((value) =>
+    requiredUuid(value, 'Un lote reservado no es válido.'),
+  );
+  if (new Set(reservationIds).size !== reservationIds.length) {
+    throw new Error('Confirma cada lote reservado una sola vez.');
+  }
+  return Object.freeze({
+    productionOrderId,
+    reservationIds: Object.freeze(reservationIds),
+    idempotencyKey,
+  });
+}
+
+export function buildProductionOrderMeasuredStartRequest(input: {
+  productionOrderId: unknown;
+  productWithdrawals: unknown;
+  idempotencyKey: unknown;
+}): ProductionOrderMeasuredStartRequest {
+  const productionOrderId = requiredUuid(
+    input.productionOrderId,
+    'La orden de producción no es válida.',
+  );
+  const idempotencyKey = requiredUuid(
+    input.idempotencyKey,
+    'La clave de idempotencia no es válida.',
+  );
+  if (!Array.isArray(input.productWithdrawals) || input.productWithdrawals.length === 0) {
+    throw new Error('Registra el peso retirado de cada producto intermedio.');
+  }
+
+  const seenProductIds = new Set<string>();
+  const productWithdrawals = input.productWithdrawals.map((candidate) => {
+    if (candidate === null || typeof candidate !== 'object') {
+      throw new Error('El retiro de producto intermedio no es válido.');
+    }
+    const withdrawal = candidate as Record<string, unknown>;
+    const productId = requiredUuid(
+      withdrawal.productId,
+      'El producto intermedio seleccionado no es válido.',
+    );
+    const quantity = withdrawal.quantity;
+    if (
+      typeof quantity !== 'number' ||
+      !Number.isFinite(quantity) ||
+      quantity <= 0 ||
+      Math.round(quantity * 10_000) / 10_000 !== quantity
+    ) {
+      throw new Error('El retiro debe ser positivo y tener como máximo cuatro decimales.');
+    }
+    if (seenProductIds.has(productId)) {
+      throw new Error('Registra una sola cantidad retirada por producto intermedio.');
+    }
+    seenProductIds.add(productId);
+    return Object.freeze({ productId, quantity });
+  });
+
+  return Object.freeze({
+    productionOrderId,
+    productWithdrawals: Object.freeze(productWithdrawals),
+    idempotencyKey,
+  });
+}
+
 export function buildProductionOrderMassStartRequest(input: {
   productionOrderId: unknown;
   lotReservations: unknown;
@@ -61,8 +151,8 @@ export function buildProductionOrderMassStartRequest(input: {
     'La clave de idempotencia no es válida.',
   );
 
-  if (!Array.isArray(input.lotReservations) || input.lotReservations.length === 0) {
-    throw new Error('Pesa la cantidad retirada de al menos un lote de masa.');
+  if (!Array.isArray(input.lotReservations)) {
+    throw new Error('La asignaciÃ³n de lotes debe ser una lista.');
   }
 
   const seenLotIds = new Set<string>();
@@ -122,16 +212,17 @@ function requiredUuid(
   return normalized;
 }
 
-function positiveInteger(
+function positiveQuantity(
   value: unknown,
 ): number {
   if (
     typeof value !== 'number' ||
-    !Number.isInteger(value) ||
+    !Number.isFinite(value) ||
     value <= 0
+    || Math.round(value * 10_000) / 10_000 !== value
   ) {
     throw new Error(
-      'La cantidad planeada debe ser un entero positivo.',
+      'La cantidad planeada debe ser positiva y tener como máximo cuatro decimales.',
     );
   }
 
@@ -242,7 +333,7 @@ export function buildProductionOrderCreationRequest(
     'La receta no es válida.',
   );
 
-  const plannedQuantity = positiveInteger(
+  const plannedQuantity = positiveQuantity(
     input.plannedQuantity,
   );
 

@@ -10,6 +10,7 @@ export interface CheeseCutRequest {
   stickWeightKg: number;
   trimWeightKg: number;
   wasteWeightKg: number;
+  expirationDate: string;
   idempotencyKey: string;
   reason: string;
 }
@@ -30,6 +31,7 @@ export interface HamGratingRequest {
   sourceQuantityKg: number;
   gratedWeightKg: number;
   wasteWeightKg: number;
+  expirationDate: string;
   idempotencyKey: string;
   reason: string;
 }
@@ -68,6 +70,16 @@ function uuid(form: FormData, field: string): string {
   return value;
 }
 
+function expirationDate(form: FormData, field: string): string {
+  const value = text(form, field);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)
+    || Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))
+    || new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) !== value) {
+    throw new Error('Captura una fecha de caducidad válida.');
+  }
+  return value;
+}
+
 export function buildCheeseCutRequest(form: FormData): CheeseCutRequest {
   const presentation = text(form, 'presentation');
   if (presentation !== 'party' && presentation !== 'traditional') {
@@ -83,6 +95,7 @@ export function buildCheeseCutRequest(form: FormData): CheeseCutRequest {
     stickWeightKg: decimal(form, 'stick_weight_kg'),
     trimWeightKg: decimal(form, 'trim_weight_kg', true),
     wasteWeightKg: decimal(form, 'waste_weight_kg', true),
+    expirationDate: expirationDate(form, 'expiration_date'),
     idempotencyKey: uuid(form, 'idempotency_key'),
     reason: text(form, 'reason'),
   };
@@ -126,6 +139,7 @@ export function buildHamGratingRequest(form: FormData): HamGratingRequest {
     sourceQuantityKg: decimal(form, 'ham_source_quantity_kg'),
     gratedWeightKg: decimal(form, 'ham_grated_weight_kg'),
     wasteWeightKg: decimal(form, 'ham_waste_weight_kg', true),
+    expirationDate: expirationDate(form, 'ham_expiration_date'),
     idempotencyKey: uuid(form, 'ham_idempotency_key'),
     reason: text(form, 'ham_reason'),
   };

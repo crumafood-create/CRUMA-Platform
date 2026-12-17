@@ -1957,6 +1957,13 @@ export type Database = {
             foreignKeyName: "finished_product_quality_release_operations_product_lot_id_fkey"
             columns: ["product_lot_id"]
             isOneToOne: true
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "finished_product_quality_release_operations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: true
             referencedRelation: "inventory_product_lots_fefo"
             referencedColumns: ["id"]
           },
@@ -3656,6 +3663,13 @@ export type Database = {
             foreignKeyName: "picking_lot_allocations_product_lot_id_fkey"
             columns: ["product_lot_id"]
             isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "picking_lot_allocations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
             referencedRelation: "inventory_product_lots_fefo"
             referencedColumns: ["id"]
           },
@@ -3759,6 +3773,13 @@ export type Database = {
             foreignKeyName: "picking_order_items_product_lot_id_fkey"
             columns: ["product_lot_id"]
             isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "picking_order_items_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
             referencedRelation: "inventory_product_lots_fefo"
             referencedColumns: ["id"]
           },
@@ -3832,6 +3853,106 @@ export type Database = {
           slug?: string
         }
         Relationships: []
+      }
+      prepared_ingredient_product_lot_migrations: {
+        Row: {
+          id: string
+          product_lot_id: string
+          quality_release_decision_id: string | null
+          raw_material_lot_id: string
+          transfer_type: string
+          transferred_at: string
+          transferred_by: string
+          transferred_quantity: number
+          transferred_value: number | null
+        }
+        Insert: {
+          id?: string
+          product_lot_id: string
+          quality_release_decision_id?: string | null
+          raw_material_lot_id: string
+          transfer_type: string
+          transferred_at?: string
+          transferred_by: string
+          transferred_quantity: number
+          transferred_value?: number | null
+        }
+        Update: {
+          id?: string
+          product_lot_id?: string
+          quality_release_decision_id?: string | null
+          raw_material_lot_id?: string
+          transfer_type?: string
+          transferred_at?: string
+          transferred_by?: string
+          transferred_quantity?: number
+          transferred_value?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prepared_ingredient_product_lo_quality_release_decision_id_fkey"
+            columns: ["quality_release_decision_id"]
+            isOneToOne: false
+            referencedRelation: "quality_release_decisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prepared_ingredient_product_lot_migrat_raw_material_lot_id_fkey"
+            columns: ["raw_material_lot_id"]
+            isOneToOne: true
+            referencedRelation: "raw_material_lots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prepared_ingredient_product_lot_migrations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: true
+            referencedRelation: "inventory_pick_suggestions"
+            referencedColumns: ["lot_id"]
+          },
+          {
+            foreignKeyName: "prepared_ingredient_product_lot_migrations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: true
+            referencedRelation: "inventory_product_lot_storage_pick_suggestions"
+            referencedColumns: ["lot_id"]
+          },
+          {
+            foreignKeyName: "prepared_ingredient_product_lot_migrations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: true
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prepared_ingredient_product_lot_migrations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: true
+            referencedRelation: "inventory_product_lots_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prepared_ingredient_product_lot_migrations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: true
+            referencedRelation: "product_lots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prepared_ingredient_product_lot_migrations_transferred_by_fkey"
+            columns: ["transferred_by"]
+            isOneToOne: false
+            referencedRelation: "dashboard_top_customers"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "prepared_ingredient_product_lot_migrations_transferred_by_fkey"
+            columns: ["transferred_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       price_history: {
         Row: {
@@ -4317,6 +4438,13 @@ export type Database = {
             foreignKeyName: "product_lot_freezing_decisions_product_lot_id_fkey"
             columns: ["product_lot_id"]
             isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_lot_freezing_decisions_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
             referencedRelation: "inventory_product_lots_fefo"
             referencedColumns: ["id"]
           },
@@ -4401,6 +4529,13 @@ export type Database = {
             foreignKeyName: "product_lot_freezing_operations_product_lot_id_fkey"
             columns: ["product_lot_id"]
             isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_lot_freezing_operations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
             referencedRelation: "inventory_product_lots_fefo"
             referencedColumns: ["id"]
           },
@@ -4428,6 +4563,112 @@ export type Database = {
           {
             foreignKeyName: "product_lot_freezing_operations_started_by_fkey"
             columns: ["started_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      product_lot_location_transfer_operations: {
+        Row: {
+          destination_location_id: string
+          id: string
+          idempotency_key: string
+          product_lot_id: string
+          quantity: number
+          reason: string
+          remaining_value: number | null
+          source_location_id: string
+          storage_condition: string
+          transferred_at: string
+          transferred_by: string
+        }
+        Insert: {
+          destination_location_id: string
+          id?: string
+          idempotency_key: string
+          product_lot_id: string
+          quantity: number
+          reason: string
+          remaining_value?: number | null
+          source_location_id: string
+          storage_condition: string
+          transferred_at?: string
+          transferred_by: string
+        }
+        Update: {
+          destination_location_id?: string
+          id?: string
+          idempotency_key?: string
+          product_lot_id?: string
+          quantity?: number
+          reason?: string
+          remaining_value?: number | null
+          source_location_id?: string
+          storage_condition?: string
+          transferred_at?: string
+          transferred_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_lot_location_transfer_oper_destination_location_id_fkey"
+            columns: ["destination_location_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_lot_location_transfer_operation_source_location_id_fkey"
+            columns: ["source_location_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_lot_location_transfer_operations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_pick_suggestions"
+            referencedColumns: ["lot_id"]
+          },
+          {
+            foreignKeyName: "product_lot_location_transfer_operations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_product_lot_storage_pick_suggestions"
+            referencedColumns: ["lot_id"]
+          },
+          {
+            foreignKeyName: "product_lot_location_transfer_operations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_lot_location_transfer_operations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_product_lots_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_lot_location_transfer_operations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "product_lots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_lot_location_transfer_operations_transferred_by_fkey"
+            columns: ["transferred_by"]
+            isOneToOne: false
+            referencedRelation: "dashboard_top_customers"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "product_lot_location_transfer_operations_transferred_by_fkey"
+            columns: ["transferred_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -4596,6 +4837,13 @@ export type Database = {
             foreignKeyName: "product_lot_quality_samples_product_lot_id_fkey"
             columns: ["product_lot_id"]
             isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_lot_quality_samples_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
             referencedRelation: "inventory_product_lots_fefo"
             referencedColumns: ["id"]
           },
@@ -4680,6 +4928,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "inventory_product_lot_storage_pick_suggestions"
             referencedColumns: ["lot_id"]
+          },
+          {
+            foreignKeyName: "product_lot_refrigerated_wait_decisions_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "product_lot_refrigerated_wait_decisions_product_lot_id_fkey"
@@ -4770,6 +5025,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "inventory_product_lot_storage_pick_suggestions"
             referencedColumns: ["lot_id"]
+          },
+          {
+            foreignKeyName: "product_lot_small_quantity_quality_decision_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "product_lot_small_quantity_quality_decision_product_lot_id_fkey"
@@ -4880,6 +5142,13 @@ export type Database = {
             foreignKeyName: "product_lot_storage_balances_product_lot_id_fkey"
             columns: ["product_lot_id"]
             isOneToOne: true
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_lot_storage_balances_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: true
             referencedRelation: "inventory_product_lots_fefo"
             referencedColumns: ["id"]
           },
@@ -4901,6 +5170,7 @@ export type Database = {
       }
       product_lots: {
         Row: {
+          approved_storage_condition: string | null
           created_at: string
           expiration_date: string | null
           id: string
@@ -4914,11 +5184,13 @@ export type Database = {
           quantity: number
           released_at: string | null
           released_by: string | null
+          remaining_value: number | null
           status: string
           updated_at: string
           warehouse_id: string | null
         }
         Insert: {
+          approved_storage_condition?: string | null
           created_at?: string
           expiration_date?: string | null
           id?: string
@@ -4932,11 +5204,13 @@ export type Database = {
           quantity?: number
           released_at?: string | null
           released_by?: string | null
+          remaining_value?: number | null
           status?: string
           updated_at?: string
           warehouse_id?: string | null
         }
         Update: {
+          approved_storage_condition?: string | null
           created_at?: string
           expiration_date?: string | null
           id?: string
@@ -4950,6 +5224,7 @@ export type Database = {
           quantity?: number
           released_at?: string | null
           released_by?: string | null
+          remaining_value?: number | null
           status?: string
           updated_at?: string
           warehouse_id?: string | null
@@ -5491,6 +5766,7 @@ export type Database = {
           production_cost_id: string
           production_order_id: string
           production_output_id: string
+          recovery_reason: string | null
           settled_at: string
           settled_by: string
           source_consumption_count: number
@@ -5508,6 +5784,7 @@ export type Database = {
           production_cost_id: string
           production_order_id: string
           production_output_id: string
+          recovery_reason?: string | null
           settled_at?: string
           settled_by: string
           source_consumption_count: number
@@ -5525,6 +5802,7 @@ export type Database = {
           production_cost_id?: string
           production_order_id?: string
           production_output_id?: string
+          recovery_reason?: string | null
           settled_at?: string
           settled_by?: string
           source_consumption_count?: number
@@ -5621,6 +5899,218 @@ export type Database = {
             columns: ["production_order_id"]
             isOneToOne: true
             referencedRelation: "production_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_intermediate_consumption_corrections: {
+        Row: {
+          conservation_evidence: string
+          corrected_at: string
+          corrected_by: string
+          corrected_incorporated_quantity: number
+          correction_reason: string
+          id: string
+          idempotency_key: string
+          original_expiration_date: string | null
+          original_lot_number: string
+          original_review_id: string
+          original_review_reason: string
+          previous_incorporated_quantity: number
+          production_order_id: string
+          production_order_item_id: string
+          recipe_quantity: number
+          reservation_id: string
+          returned_quantity: number
+          returned_value: number
+          source_product_lot_id: string
+        }
+        Insert: {
+          conservation_evidence: string
+          corrected_at?: string
+          corrected_by: string
+          corrected_incorporated_quantity: number
+          correction_reason: string
+          id?: string
+          idempotency_key: string
+          original_expiration_date?: string | null
+          original_lot_number: string
+          original_review_id: string
+          original_review_reason: string
+          previous_incorporated_quantity: number
+          production_order_id: string
+          production_order_item_id: string
+          recipe_quantity: number
+          reservation_id: string
+          returned_quantity: number
+          returned_value: number
+          source_product_lot_id: string
+        }
+        Update: {
+          conservation_evidence?: string
+          corrected_at?: string
+          corrected_by?: string
+          corrected_incorporated_quantity?: number
+          correction_reason?: string
+          id?: string
+          idempotency_key?: string
+          original_expiration_date?: string | null
+          original_lot_number?: string
+          original_review_id?: string
+          original_review_reason?: string
+          previous_incorporated_quantity?: number
+          production_order_id?: string
+          production_order_item_id?: string
+          recipe_quantity?: number
+          reservation_id?: string
+          returned_quantity?: number
+          returned_value?: number
+          source_product_lot_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_intermediate_consumpt_production_order_item_id_fkey1"
+            columns: ["production_order_item_id"]
+            isOneToOne: false
+            referencedRelation: "production_order_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption__source_product_lot_id_fkey"
+            columns: ["source_product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_pick_suggestions"
+            referencedColumns: ["lot_id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption__source_product_lot_id_fkey"
+            columns: ["source_product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_product_lot_storage_pick_suggestions"
+            referencedColumns: ["lot_id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption__source_product_lot_id_fkey"
+            columns: ["source_product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption__source_product_lot_id_fkey"
+            columns: ["source_product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_product_lots_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption__source_product_lot_id_fkey"
+            columns: ["source_product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "product_lots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_co_production_order_id_fkey"
+            columns: ["production_order_id"]
+            isOneToOne: false
+            referencedRelation: "production_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_cor_original_review_id_fkey"
+            columns: ["original_review_id"]
+            isOneToOne: true
+            referencedRelation: "production_intermediate_consumption_reviews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_correct_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: true
+            referencedRelation: "production_order_product_lot_reservations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_correctio_corrected_by_fkey"
+            columns: ["corrected_by"]
+            isOneToOne: false
+            referencedRelation: "dashboard_top_customers"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_correctio_corrected_by_fkey"
+            columns: ["corrected_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_intermediate_consumption_reviews: {
+        Row: {
+          created_at: string
+          id: string
+          idempotency_key: string
+          incorporated_quantity: number
+          production_order_id: string
+          production_order_item_id: string
+          reason: string
+          recipe_quantity: number
+          reviewed_at: string
+          reviewed_by: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          idempotency_key: string
+          incorporated_quantity: number
+          production_order_id: string
+          production_order_item_id: string
+          reason: string
+          recipe_quantity: number
+          reviewed_at?: string
+          reviewed_by: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          idempotency_key?: string
+          incorporated_quantity?: number
+          production_order_id?: string
+          production_order_item_id?: string
+          reason?: string
+          recipe_quantity?: number
+          reviewed_at?: string
+          reviewed_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_intermediate_consumpti_production_order_item_id_fkey"
+            columns: ["production_order_item_id"]
+            isOneToOne: true
+            referencedRelation: "production_order_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_re_production_order_id_fkey"
+            columns: ["production_order_id"]
+            isOneToOne: false
+            referencedRelation: "production_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_reviews_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "dashboard_top_customers"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "production_intermediate_consumption_reviews_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -5763,6 +6253,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "inventory_product_lot_storage_pick_suggestions"
             referencedColumns: ["lot_id"]
+          },
+          {
+            foreignKeyName: "production_lot_traceability_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "production_lot_traceability_product_lot_id_fkey"
@@ -6180,13 +6677,18 @@ export type Database = {
       production_order_product_lot_reservations: {
         Row: {
           consumed_quantity: number | null
+          consumed_value: number | null
           created_at: string
           created_by: string
           id: string
+          physical_withdrawal_idempotency_key: string | null
+          physically_withdrawn_at: string | null
+          physically_withdrawn_by: string | null
           product_lot_id: string
           production_order_id: string
           production_order_item_id: string
           reserved_quantity: number
+          reserved_value: number | null
           surplus_destination_output_id: string | null
           surplus_destination_product_lot_id: string | null
           surplus_destination_production_order_id: string | null
@@ -6195,16 +6697,23 @@ export type Database = {
           surplus_disposition_by: string | null
           surplus_disposition_reason: string | null
           surplus_quantity: number | null
+          surplus_value: number | null
+          withdrawal_status: string
         }
         Insert: {
           consumed_quantity?: number | null
+          consumed_value?: number | null
           created_at?: string
           created_by: string
           id?: string
+          physical_withdrawal_idempotency_key?: string | null
+          physically_withdrawn_at?: string | null
+          physically_withdrawn_by?: string | null
           product_lot_id: string
           production_order_id: string
           production_order_item_id: string
           reserved_quantity: number
+          reserved_value?: number | null
           surplus_destination_output_id?: string | null
           surplus_destination_product_lot_id?: string | null
           surplus_destination_production_order_id?: string | null
@@ -6213,16 +6722,23 @@ export type Database = {
           surplus_disposition_by?: string | null
           surplus_disposition_reason?: string | null
           surplus_quantity?: number | null
+          surplus_value?: number | null
+          withdrawal_status?: string
         }
         Update: {
           consumed_quantity?: number | null
+          consumed_value?: number | null
           created_at?: string
           created_by?: string
           id?: string
+          physical_withdrawal_idempotency_key?: string | null
+          physically_withdrawn_at?: string | null
+          physically_withdrawn_by?: string | null
           product_lot_id?: string
           production_order_id?: string
           production_order_item_id?: string
           reserved_quantity?: number
+          reserved_value?: number | null
           surplus_destination_output_id?: string | null
           surplus_destination_product_lot_id?: string | null
           surplus_destination_production_order_id?: string | null
@@ -6231,6 +6747,8 @@ export type Database = {
           surplus_disposition_by?: string | null
           surplus_disposition_reason?: string | null
           surplus_quantity?: number | null
+          surplus_value?: number | null
+          withdrawal_status?: string
         }
         Relationships: [
           {
@@ -6258,6 +6776,13 @@ export type Database = {
             foreignKeyName: "production_order_product_lot__surplus_destination_product__fkey"
             columns: ["surplus_destination_product_lot_id"]
             isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_order_product_lot__surplus_destination_product__fkey"
+            columns: ["surplus_destination_product_lot_id"]
+            isOneToOne: false
             referencedRelation: "inventory_product_lots_fefo"
             referencedColumns: ["id"]
           },
@@ -6280,6 +6805,20 @@ export type Database = {
             columns: ["production_order_item_id"]
             isOneToOne: false
             referencedRelation: "production_order_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_order_product_lot_reser_physically_withdrawn_by_fkey"
+            columns: ["physically_withdrawn_by"]
+            isOneToOne: false
+            referencedRelation: "dashboard_top_customers"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "production_order_product_lot_reser_physically_withdrawn_by_fkey"
+            columns: ["physically_withdrawn_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -6335,6 +6874,13 @@ export type Database = {
             foreignKeyName: "production_order_product_lot_reservations_product_lot_id_fkey"
             columns: ["product_lot_id"]
             isOneToOne: false
+            referencedRelation: "inventory_product_lots_available_fefo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_order_product_lot_reservations_product_lot_id_fkey"
+            columns: ["product_lot_id"]
+            isOneToOne: false
             referencedRelation: "inventory_product_lots_fefo"
             referencedColumns: ["id"]
           },
@@ -6343,6 +6889,52 @@ export type Database = {
             columns: ["product_lot_id"]
             isOneToOne: false
             referencedRelation: "product_lots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_order_product_lot_withdrawal_operations: {
+        Row: {
+          created_at: string
+          created_by: string
+          idempotency_key: string
+          production_order_id: string
+          reservation_ids: string[]
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          idempotency_key: string
+          production_order_id: string
+          reservation_ids: string[]
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          idempotency_key?: string
+          production_order_id?: string
+          reservation_ids?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_order_product_lot_withdrawa_production_order_id_fkey"
+            columns: ["production_order_id"]
+            isOneToOne: false
+            referencedRelation: "production_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_order_product_lot_withdrawal_operati_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "dashboard_top_customers"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "production_order_product_lot_withdrawal_operati_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -7622,6 +8214,7 @@ export type Database = {
           minimum_stock: number
           name: string
           preferred_supplier_id: string | null
+          prepared_product_id: string | null
           reorder_quantity: number | null
           required_storage_condition: string | null
           slug: string
@@ -7645,6 +8238,7 @@ export type Database = {
           minimum_stock?: number
           name: string
           preferred_supplier_id?: string | null
+          prepared_product_id?: string | null
           reorder_quantity?: number | null
           required_storage_condition?: string | null
           slug: string
@@ -7668,6 +8262,7 @@ export type Database = {
           minimum_stock?: number
           name?: string
           preferred_supplier_id?: string | null
+          prepared_product_id?: string | null
           reorder_quantity?: number | null
           required_storage_condition?: string | null
           slug?: string
@@ -7701,6 +8296,27 @@ export type Database = {
             columns: ["preferred_supplier_id"]
             isOneToOne: false
             referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "raw_materials_prepared_product_id_fkey"
+            columns: ["prepared_product_id"]
+            isOneToOne: false
+            referencedRelation: "analytics_top_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "raw_materials_prepared_product_id_fkey"
+            columns: ["prepared_product_id"]
+            isOneToOne: false
+            referencedRelation: "dashboard_top_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "raw_materials_prepared_product_id_fkey"
+            columns: ["prepared_product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
             referencedColumns: ["id"]
           },
           {
@@ -9477,6 +10093,41 @@ export type Database = {
           },
         ]
       }
+      inventory_product_lots_available_fefo: {
+        Row: {
+          expiration_date: string | null
+          id: string | null
+          location_name: string | null
+          lot_number: string | null
+          physical_quantity: number | null
+          product_id: string | null
+          quantity: number | null
+          remaining_value: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_lots_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "analytics_top_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_lots_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "dashboard_top_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_lots_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inventory_product_lots_fefo: {
         Row: {
           expiration_date: string | null
@@ -9485,6 +10136,7 @@ export type Database = {
           lot_number: string | null
           product_id: string | null
           quantity: number | null
+          remaining_value: number | null
         }
         Relationships: [
           {
@@ -9625,6 +10277,14 @@ export type Database = {
         }
         Returns: string
       }
+      approve_production_intermediate_overconsumption: {
+        Args: {
+          p_idempotency_key: string
+          p_production_order_item_id: string
+          p_reason: string
+        }
+        Returns: string
+      }
       calculate_production_cost: {
         Args: {
           p_labor_cost: number
@@ -9673,6 +10333,15 @@ export type Database = {
         }
         Returns: string
       }
+      complete_production_order_with_measured_intermediate_output: {
+        Args: {
+          p_actual_mass_quantity: number
+          p_idempotency_key: string
+          p_lot_surpluses: Json
+          p_production_order_id: string
+        }
+        Returns: string
+      }
       complete_production_output_quarantine: {
         Args: {
           p_idempotency_key: string
@@ -9704,6 +10373,14 @@ export type Database = {
         }
         Returns: string
       }
+      confirm_production_order_product_lot_withdrawals: {
+        Args: {
+          p_idempotency_key: string
+          p_production_order_id: string
+          p_reservation_ids: string[]
+        }
+        Returns: string
+      }
       confirm_sales_order: { Args: { p_order_id: string }; Returns: string }
       consume_production_material_fefo: {
         Args: {
@@ -9719,6 +10396,16 @@ export type Database = {
       }
       convert_sales_quote_to_order: {
         Args: { p_quote_id: string }
+        Returns: string
+      }
+      correct_approved_production_intermediate_overconsumption_as_ret: {
+        Args: {
+          p_conservation_evidence: string
+          p_correction_reason: string
+          p_idempotency_key: string
+          p_production_order_item_id: string
+          p_reservation_id: string
+        }
         Returns: string
       }
       create_production_order_draft: {
@@ -9900,6 +10587,19 @@ export type Database = {
         }
         Returns: string
       }
+      make_prepared_product_lot_available_directly: {
+        Args: {
+          p_expiration_date: string
+          p_raw_material_lot_id: string
+          p_source_expiration_date: string
+          p_source_storage_condition: string
+        }
+        Returns: string
+      }
+      prepared_product_lot_has_quality_release: {
+        Args: { p_product_id: string; p_product_lot_id: string }
+        Returns: boolean
+      }
       receive_purchase_order: { Args: { p_order_id: string }; Returns: string }
       receive_purchase_order_item: {
         Args: { p_item_id: string; p_quantity: number }
@@ -9916,46 +10616,92 @@ export type Database = {
         }
         Returns: string
       }
-      record_cheese_cut: {
-        Args: {
-          p_idempotency_key: string
-          p_piece_count: number
-          p_reason: string
-          p_source_lot_id: string
-          p_source_quantity_kg: number
-          p_stick_material_id: string
-          p_stick_presentation: string
-          p_stick_weight_kg: number
-          p_trim_material_id: string
-          p_trim_weight_kg: number
-          p_waste_weight_kg: number
-        }
-        Returns: string
-      }
-      record_cheese_grating: {
-        Args: {
-          p_grated_material_id: string
-          p_grated_weight_kg: number
-          p_idempotency_key: string
-          p_reason: string
-          p_source_quantity_kg: number
-          p_trim_lot_id: string
-          p_waste_weight_kg: number
-        }
-        Returns: string
-      }
-      record_ham_grating: {
-        Args: {
-          p_grated_material_id: string
-          p_grated_weight_kg: number
-          p_idempotency_key: string
-          p_reason: string
-          p_source_lot_id: string
-          p_source_quantity_kg: number
-          p_waste_weight_kg: number
-        }
-        Returns: string
-      }
+      record_cheese_cut:
+        | {
+            Args: {
+              p_expiration_date: string
+              p_idempotency_key: string
+              p_piece_count: number
+              p_reason: string
+              p_source_lot_id: string
+              p_source_quantity_kg: number
+              p_stick_material_id: string
+              p_stick_presentation: string
+              p_stick_weight_kg: number
+              p_trim_material_id: string
+              p_trim_weight_kg: number
+              p_waste_weight_kg: number
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_idempotency_key: string
+              p_piece_count: number
+              p_reason: string
+              p_source_lot_id: string
+              p_source_quantity_kg: number
+              p_stick_material_id: string
+              p_stick_presentation: string
+              p_stick_weight_kg: number
+              p_trim_material_id: string
+              p_trim_weight_kg: number
+              p_waste_weight_kg: number
+            }
+            Returns: string
+          }
+      record_cheese_grating:
+        | {
+            Args: {
+              p_expiration_date: string
+              p_grated_material_id: string
+              p_grated_weight_kg: number
+              p_idempotency_key: string
+              p_reason: string
+              p_source_quantity_kg: number
+              p_trim_lot_id: string
+              p_waste_weight_kg: number
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_grated_material_id: string
+              p_grated_weight_kg: number
+              p_idempotency_key: string
+              p_reason: string
+              p_source_quantity_kg: number
+              p_trim_lot_id: string
+              p_waste_weight_kg: number
+            }
+            Returns: string
+          }
+      record_ham_grating:
+        | {
+            Args: {
+              p_expiration_date: string
+              p_grated_material_id: string
+              p_grated_weight_kg: number
+              p_idempotency_key: string
+              p_reason: string
+              p_source_lot_id: string
+              p_source_quantity_kg: number
+              p_waste_weight_kg: number
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_grated_material_id: string
+              p_grated_weight_kg: number
+              p_idempotency_key: string
+              p_reason: string
+              p_source_lot_id: string
+              p_source_quantity_kg: number
+              p_waste_weight_kg: number
+            }
+            Returns: string
+          }
       record_prepared_ingredient_quality_inspection: {
         Args: {
           p_criteria: Json
@@ -9973,6 +10719,10 @@ export type Database = {
           p_notes: string
           p_sample_id: string
         }
+        Returns: string
+      }
+      record_production_intermediate_surplus_unresolved: {
+        Args: { p_reason: string; p_reservation_id: string }
         Returns: string
       }
       record_quality_inspection: {
@@ -10053,7 +10803,20 @@ export type Database = {
         Args: { p_inspection_id: string; p_reason: string }
         Returns: string
       }
+      return_production_intermediate_surplus_to_source_lot: {
+        Args: { p_conservation_evidence: string; p_reservation_id: string }
+        Returns: string
+      }
       settle_production_cost: {
+        Args: {
+          p_idempotency_key: string
+          p_labor_cost: number
+          p_overhead_cost: number
+          p_production_order_id: string
+        }
+        Returns: string
+      }
+      settle_production_cost_standard: {
         Args: {
           p_idempotency_key: string
           p_labor_cost: number
@@ -10098,8 +10861,25 @@ export type Database = {
         }
         Returns: string
       }
+      start_production_order_with_measured_product_withdrawals: {
+        Args: {
+          p_idempotency_key: string
+          p_product_withdrawals: Json
+          p_production_order_id: string
+        }
+        Returns: string
+      }
       submit_purchase_requisition: {
         Args: { p_requisition_id: string }
+        Returns: string
+      }
+      transfer_intermediate_product_lot_location: {
+        Args: {
+          p_destination_location_id: string
+          p_idempotency_key: string
+          p_lot_id: string
+          p_reason: string
+        }
         Returns: string
       }
       transfer_raw_material_lot_location: {

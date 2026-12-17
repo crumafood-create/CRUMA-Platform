@@ -30,7 +30,7 @@ it('muestra las unidades y captura materias primas o una variedad intermedia', (
     product_id: 'dough',
     quantity: '2',
   });
-  expect(screen.getByText(/Cada receta final admite una variedad de masa/)).toBeInTheDocument();
+  expect(screen.getByText(/Cada receta admite una variedad de masa y puede incluir ingredientes preparados/)).toBeInTheDocument();
 });
 
 it('carga ingrediente y cantidad actuales para editar el renglón', () => {

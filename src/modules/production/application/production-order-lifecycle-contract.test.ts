@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildProductionOrderMeasuredStartRequest,
+  buildProductionOrderPhysicalWithdrawalRequest,
   buildProductionOrderMassStartRequest,
   buildProductionOrderCreationRequest,
   buildProductionOrderTransitionRequest,
@@ -68,6 +70,13 @@ describe(
         },
       );
 
+      it('acepta cantidades fraccionarias para órdenes medidas en kg', () => {
+        expect(buildProductionOrderCreationRequest({
+          ...VALID_CREATION,
+          plannedQuantity: 0.5,
+        }).plannedQuantity).toBe(0.5);
+      });
+
       it.each([
         '',
         'recipe-invalid',
@@ -89,7 +98,7 @@ describe(
       it.each([
         0,
         -1,
-        1.5,
+        1.23456,
         Number.NaN,
         Number.POSITIVE_INFINITY,
         '',
@@ -103,7 +112,7 @@ describe(
               plannedQuantity,
             }),
           ).toThrow(
-            'La cantidad planeada debe ser un entero positivo.',
+            'La cantidad planeada debe ser positiva y tener como máximo cuatro decimales.',
           );
         },
       );
@@ -310,12 +319,16 @@ describe('contrato de apartado de masa al iniciar una orden', () => {
     });
   });
 
-  it('exige al menos un lote pesado', () => {
-    expect(() => buildProductionOrderMassStartRequest({
+  it('permite que la asignacion automatica no reciba pesos de lote', () => {
+    expect(buildProductionOrderMassStartRequest({
       productionOrderId: UUIDS.order,
       idempotencyKey: UUIDS.idempotency,
       lotReservations: [],
-    })).toThrow('Pesa la cantidad retirada de al menos un lote de masa.');
+    })).toEqual({
+      productionOrderId: UUIDS.order,
+      idempotencyKey: UUIDS.idempotency,
+      lotReservations: [],
+    });
   });
 
   it.each([0, -0.1, 0.12345, Number.NaN, Number.POSITIVE_INFINITY])(
@@ -349,5 +362,69 @@ describe('contrato de apartado de masa al iniciar una orden', () => {
         },
       ],
     })).toThrow('No repitas el mismo lote de masa.');
+  });
+});
+
+describe('contrato del peso bruto de productos intermedios al iniciar una orden', () => {
+  const productId = 'c2000000-0000-4000-8000-000000000001';
+
+  it('normaliza el peso bruto y conserva cantidades en la unidad base', () => {
+    expect(buildProductionOrderMeasuredStartRequest({
+      productionOrderId: UUIDS.order,
+      idempotencyKey: UUIDS.idempotency,
+      productWithdrawals: [{ productId, quantity: 0.52 }],
+    })).toEqual({
+      productionOrderId: UUIDS.order,
+      idempotencyKey: UUIDS.idempotency,
+      productWithdrawals: [{ productId, quantity: 0.52 }],
+    });
+  });
+
+  it.each([0, -0.1, 0.12345, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rechaza un peso bruto inválido: %s',
+    (quantity) => {
+      expect(() => buildProductionOrderMeasuredStartRequest({
+        productionOrderId: UUIDS.order,
+        idempotencyKey: UUIDS.idempotency,
+        productWithdrawals: [{ productId, quantity }],
+      })).toThrow('El retiro debe ser positivo y tener como máximo cuatro decimales.');
+    },
+  );
+
+  it('rechaza productos repetidos y listas vacías', () => {
+    const request = {
+      productionOrderId: UUIDS.order,
+      idempotencyKey: UUIDS.idempotency,
+    };
+    expect(() => buildProductionOrderMeasuredStartRequest({
+      ...request,
+      productWithdrawals: [],
+    })).toThrow('Registra el peso retirado de cada producto intermedio.');
+    expect(() => buildProductionOrderMeasuredStartRequest({
+      ...request,
+      productWithdrawals: [
+        { productId, quantity: 0.52 },
+        { productId, quantity: 0.03 },
+      ],
+    })).toThrow('Registra una sola cantidad retirada por producto intermedio.');
+  });
+});
+
+describe('contrato de confirmación del retiro físico por lote', () => {
+  it('requiere y normaliza los identificadores de todas las reservas confirmadas', () => {
+    expect(buildProductionOrderPhysicalWithdrawalRequest({
+      productionOrderId: UUIDS.order,
+      idempotencyKey: UUIDS.idempotency,
+      reservationIds: [UUIDS.recipe, UUIDS.idempotency],
+    })).toEqual({
+      productionOrderId: UUIDS.order,
+      idempotencyKey: UUIDS.idempotency,
+      reservationIds: [UUIDS.recipe, UUIDS.idempotency],
+    });
+    expect(() => buildProductionOrderPhysicalWithdrawalRequest({
+      productionOrderId: UUIDS.order,
+      idempotencyKey: UUIDS.idempotency,
+      reservationIds: [],
+    })).toThrow('Confirma los lotes reservados que retiraste físicamente.');
   });
 });

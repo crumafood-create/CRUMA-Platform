@@ -78,6 +78,36 @@ VALUES
   (current_setting('test.trim_material_id')::uuid, 'cheese-trim-' || left(current_setting('test.admin_id'), 8), 'Recorte de queso de prueba', 'MP-QSO-RECORTE', (SELECT id FROM public.units_of_measure WHERE code = 'kg'), 0, 0, 0),
   (current_setting('test.grated_material_id')::uuid, 'cheese-grated-' || left(current_setting('test.admin_id'), 8), 'Queso rallado de prueba', 'MP-QSO-RALLADO', (SELECT id FROM public.units_of_measure WHERE code = 'kg'), 0, 0, 0),
   (current_setting('test.tiny_source_material_id')::uuid, 'cheese-tiny-source-' || left(current_setting('test.admin_id'), 8), 'Queso mínimo de prueba', 'CHEESE-TINY-TEST', (SELECT id FROM public.units_of_measure WHERE code = 'kg'), 0.0003, 20, 20);
+-- Direct preparation must resolve to real intermediate products in the prepared-ingredient family.
+INSERT INTO public.products (
+  id, category_id, family_id, unit_of_measure_id, slug, internal_code,
+  name, status, is_active, min_stock
+)
+SELECT gen_random_uuid(), family.category_id, family.id, material.unit_of_measure_id,
+  'cheese-test-prepared-' || left(current_setting('test.admin_id'), 8) || '-' || right(material.id::text, 8),
+  'CHEESE-TEST-PREP-' || left(current_setting('test.admin_id'), 8) || '-' || right(material.id::text, 8),
+  material.name, 'active', true, 0
+FROM public.raw_materials AS material
+JOIN public.product_families AS family
+  ON family.slug = 'ingredientes-preparados'
+WHERE material.id IN (
+  current_setting('test.party_material_id')::uuid,
+  current_setting('test.traditional_material_id')::uuid,
+  current_setting('test.trim_material_id')::uuid,
+  current_setting('test.grated_material_id')::uuid
+);
+UPDATE public.raw_materials AS material
+SET prepared_product_id = product.id
+FROM public.products AS product
+WHERE material.id IN (
+    current_setting('test.party_material_id')::uuid,
+    current_setting('test.traditional_material_id')::uuid,
+    current_setting('test.trim_material_id')::uuid,
+    current_setting('test.grated_material_id')::uuid
+  )
+  AND product.internal_code =
+    'CHEESE-TEST-PREP-' || left(current_setting('test.admin_id'), 8) || '-' || right(material.id::text, 8);
+
 INSERT INTO public.inventory_locations (id, slug, name, location_use, storage_condition)
 VALUES
   (current_setting('test.source_location_id')::uuid, 'cheese-source-' || left(current_setting('test.admin_id'), 8), 'Test raw-material refrigerator', 'raw_material', 'refrigerated'),
@@ -143,35 +173,30 @@ VALUES (
   'Prepared cheese retention FEFO test', 1,
   (SELECT id FROM public.units_of_measure WHERE code = 'kg'), true
 );
-INSERT INTO public.production_orders (
-  id, production_number, recipe_id, production_status, planned_quantity, produced_quantity
-)
-VALUES (
-  current_setting('test.fefo_order_id')::uuid,
-  'CHEESE-RETENTION-' || left(current_setting('test.admin_id'), 8),
-  current_setting('test.fefo_recipe_id')::uuid, 'released', 1, 0
+UPDATE public.raw_materials
+SET required_storage_condition = 'refrigerated',
+    default_storage_use = 'prepared_ingredient',
+    default_inventory_location_id = current_setting('test.location_id')::uuid
+WHERE id IN (
+  current_setting('test.party_material_id')::uuid,
+  current_setting('test.traditional_material_id')::uuid,
+  current_setting('test.trim_material_id')::uuid,
+  current_setting('test.grated_material_id')::uuid
 );
-INSERT INTO public.production_order_items (
-  id, production_order_id, raw_material_id, planned_quantity, consumed_quantity, status
-)
-VALUES (
-  current_setting('test.fefo_item_id')::uuid,
-  current_setting('test.fefo_order_id')::uuid,
-  current_setting('test.grated_material_id')::uuid, 0.001, 0, 'pending'
-);
-INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id)
+
+INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id, storage_condition)
 VALUES (current_setting('test.source_lot_id')::uuid, current_setting('test.source_material_id')::uuid,
-  'CHEESE-SOURCE-' || left(current_setting('test.admin_id'), 8), 0.907, 20, 'available', current_setting('test.source_location_id')::uuid);
-INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, expiration_date, quantity, unit_cost, status, inventory_location_id)
+  'CHEESE-SOURCE-' || left(current_setting('test.admin_id'), 8), 0.907, 20, 'available', current_setting('test.source_location_id')::uuid, 'refrigerated');
+INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, expiration_date, quantity, unit_cost, status, inventory_location_id, storage_condition)
 VALUES (current_setting('test.expired_source_lot_id')::uuid, current_setting('test.source_material_id')::uuid,
   'CHEESE-EXPIRED-SOURCE-' || left(current_setting('test.admin_id'), 8), current_date - 1,
-  0.1000, 20, 'available', current_setting('test.source_location_id')::uuid);
+  0.1000, 20, 'available', current_setting('test.source_location_id')::uuid, 'refrigerated');
 INSERT INTO public.inventory_movements (item_type, item_id, movement_type, quantity, previous_stock, new_stock, reference_type, reference_id, notes)
 VALUES ('raw_material', current_setting('test.source_material_id')::uuid, 'entry', 0.907, 0, 0.907,
   'cheese_preparation_test_seed', current_setting('test.source_lot_id')::uuid, 'Test-only opening balance');
-INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id)
+INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id, storage_condition)
 VALUES (current_setting('test.tiny_source_lot_id')::uuid, current_setting('test.tiny_source_material_id')::uuid,
-  'CHEESE-TINY-' || left(current_setting('test.admin_id'), 8), 0.0003, 20, 'available', current_setting('test.source_location_id')::uuid);
+  'CHEESE-TINY-' || left(current_setting('test.admin_id'), 8), 0.0003, 20, 'available', current_setting('test.source_location_id')::uuid, 'refrigerated');
 INSERT INTO public.inventory_movements (item_type, item_id, movement_type, quantity, previous_stock, new_stock, reference_type, reference_id, notes)
 VALUES ('raw_material', current_setting('test.tiny_source_material_id')::uuid, 'entry', 0.0003, 0, 0.0003,
   'cheese_preparation_test_seed', current_setting('test.tiny_source_lot_id')::uuid, 'Smallest supported weight balance');
@@ -216,7 +241,7 @@ BEGIN
     PERFORM public.record_cheese_cut(
       current_setting('test.source_lot_id')::uuid, 'party',
       current_setting('test.traditional_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-      0.907, 65, 0.650, 0.245, 0.012, gen_random_uuid(), 'Debe rechazar Party acreditado como tradicional'
+      0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(), 'Debe rechazar Party acreditado como tradicional'
     );
     RAISE EXCEPTION 'Party presentation accepted the traditional stick material.';
   EXCEPTION WHEN check_violation THEN NULL;
@@ -225,7 +250,7 @@ BEGIN
     PERFORM public.record_cheese_cut(
       current_setting('test.tiny_source_lot_id')::uuid, 'party',
       current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-      0.0003, 1, 0.0002, 0.0001, 0, gen_random_uuid(), 'Debe rechazar materia prima kg que no es queso'
+      0.0003, 1, 0.0002, 0.0001, 0, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(), 'Debe rechazar materia prima kg que no es queso'
     );
     RAISE EXCEPTION 'Cheese cut accepted a kg raw material that is not the authorized cheese.';
   EXCEPTION WHEN check_violation THEN NULL;
@@ -234,7 +259,7 @@ BEGIN
     PERFORM public.record_cheese_cut(
       current_setting('test.source_lot_id')::uuid, 'traditional',
       current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-      0.907, 65, 0.650, 0.245, 0.012, gen_random_uuid(), 'Debe rechazar tradicional acreditado como Party'
+      0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(), 'Debe rechazar tradicional acreditado como Party'
     );
     RAISE EXCEPTION 'Traditional presentation accepted the Party stick material.';
   EXCEPTION WHEN check_violation THEN NULL;
@@ -243,7 +268,7 @@ BEGIN
     PERFORM public.record_cheese_cut(
       current_setting('test.source_lot_id')::uuid, 'party',
       current_setting('test.party_material_id')::uuid, current_setting('test.grated_material_id')::uuid,
-      0.907, 65, 0.650, 0.245, 0.012, gen_random_uuid(), 'Debe rechazar queso rallado como recorte'
+      0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(), 'Debe rechazar queso rallado como recorte'
     );
     RAISE EXCEPTION 'Cheese cut accepted a non-trim material as the trim output.';
   EXCEPTION WHEN check_violation THEN NULL;
@@ -252,7 +277,7 @@ BEGIN
     PERFORM public.record_cheese_cut(
       current_setting('test.expired_source_lot_id')::uuid, 'party',
       current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-      0.1000, 10, 0.0700, 0.0200, 0.0100, gen_random_uuid(), 'Debe rechazar lote de queso vencido'
+      0.1000, 10, 0.0700, 0.0200, 0.0100, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(), 'Debe rechazar lote de queso vencido'
     );
     RAISE EXCEPTION 'Cheese cut accepted an expired source lot.';
   EXCEPTION WHEN check_violation THEN NULL;
@@ -276,12 +301,51 @@ BEGIN
   END IF;
 END;
 $test$;
+DO $rounding_fixture_policy$
+DECLARE
+  v_output_material_id uuid;
+  v_source_condition text;
+  v_required_condition text;
+  v_storage_use text;
+  v_destination_id uuid;
+  v_location_use text;
+  v_location_condition text;
+BEGIN
+  FOR v_output_material_id IN
+    SELECT unnest(ARRAY[
+      current_setting('test.party_material_id')::uuid,
+      current_setting('test.trim_material_id')::uuid
+    ])
+  LOOP
+    SELECT source.storage_condition, material.required_storage_condition,
+           material.default_storage_use, material.default_inventory_location_id,
+           location.location_use, location.storage_condition
+    INTO v_source_condition, v_required_condition, v_storage_use,
+         v_destination_id, v_location_use, v_location_condition
+    FROM public.raw_material_lots AS source
+    JOIN public.raw_materials AS material ON material.id = v_output_material_id
+    LEFT JOIN public.inventory_locations AS location
+      ON location.id = material.default_inventory_location_id
+    WHERE source.id = current_setting('test.source_lot_id')::uuid;
+    IF v_source_condition IS DISTINCT FROM 'refrigerated'
+       OR v_required_condition IS DISTINCT FROM 'refrigerated'
+       OR v_storage_use IS DISTINCT FROM 'prepared_ingredient'
+       OR v_location_use IS DISTINCT FROM 'prepared_ingredient'
+       OR v_location_condition IS DISTINCT FROM 'refrigerated' THEN
+      RAISE EXCEPTION 'Rounding fixture storage policy mismatch for output material %: source %, required %, use %, destination %, destination use %, destination condition %.',
+        v_output_material_id, v_source_condition, v_required_condition, v_storage_use,
+        v_destination_id, v_location_use, v_location_condition;
+    END IF;
+  END LOOP;
+END;
+$rounding_fixture_policy$;
+
 SELECT set_config('test.cut_id', public.record_cheese_cut(
   current_setting('test.source_lot_id')::uuid,
   'party',
   current_setting('test.party_material_id')::uuid,
   current_setting('test.trim_material_id')::uuid,
-  0.907, 65, 0.650, 0.245, 0.012,
+  0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.cut_key')::uuid,
   '907 g: 65 palitos Party, recorte y merma medidos'
 )::text, true);
@@ -290,7 +354,7 @@ SELECT set_config('test.cut_retry_id', public.record_cheese_cut(
   'party',
   current_setting('test.party_material_id')::uuid,
   current_setting('test.trim_material_id')::uuid,
-  0.907, 65, 0.650, 0.245, 0.012,
+  0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.cut_key')::uuid,
   '907 g: 65 palitos Party, recorte y merma medidos'
 )::text, true);
@@ -299,6 +363,8 @@ RESET ROLE;
 DO $test$
 DECLARE
   v_cut public.cheese_preparation_operations%ROWTYPE;
+  v_stick_transfer public.prepared_ingredient_product_lot_migrations%ROWTYPE;
+  v_trim_transfer public.prepared_ingredient_product_lot_migrations%ROWTYPE;
 BEGIN
   SELECT * INTO v_cut FROM public.cheese_preparation_operations WHERE id = current_setting('test.cut_id')::uuid;
   IF current_setting('test.cut_retry_id')::uuid <> v_cut.id
@@ -311,14 +377,31 @@ BEGIN
      OR v_cut.unexplained_cost <> 0 THEN
     RAISE EXCEPTION 'Cheese cut quantities or costs did not reconcile.';
   END IF;
+  SELECT * INTO v_stick_transfer FROM public.prepared_ingredient_product_lot_migrations
+  WHERE raw_material_lot_id = v_cut.output_lot_id AND transfer_type = 'direct_preparation';
+  SELECT * INTO v_trim_transfer FROM public.prepared_ingredient_product_lot_migrations
+  WHERE raw_material_lot_id = v_cut.secondary_lot_id AND transfer_type = 'direct_preparation';
   IF (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation' AND reference_id = v_cut.id) <> 1
      OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.source_lot_id')::uuid) <> 0
      OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.source_lot_id')::uuid) <> 'depleted'
      OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = current_setting('test.source_lot_id')::uuid) <> 0
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 0
+     OR v_stick_transfer.id IS NULL OR v_trim_transfer.id IS NULL
+     OR (SELECT transfer_type FROM public.prepared_ingredient_product_lot_migrations WHERE id = v_stick_transfer.id) <> 'direct_preparation'
+     OR (SELECT transfer_type FROM public.prepared_ingredient_product_lot_migrations WHERE id = v_trim_transfer.id) <> 'direct_preparation'
+     OR NOT EXISTS (SELECT 1 FROM public.product_lots
+       WHERE id = v_stick_transfer.product_lot_id AND quantity = 65 AND remaining_value = 13
+         AND status = 'available' AND inventory_location_id = current_setting('test.location_id')::uuid)
+     OR NOT EXISTS (SELECT 1 FROM public.product_lots
+       WHERE id = v_trim_transfer.product_lot_id AND quantity = 0.245 AND remaining_value = 4.9
+         AND status = 'available' AND inventory_location_id = current_setting('test.location_id')::uuid)
+     OR (SELECT quantity FROM public.raw_material_lots WHERE id = v_cut.output_lot_id) <> 0
+     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_cut.output_lot_id) <> 0
+     OR (SELECT quantity FROM public.raw_material_lots WHERE id = v_cut.secondary_lot_id) <> 0
+     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_cut.secondary_lot_id) <> 0
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.party_material_id')::uuid) <> 0
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0 THEN
-    RAISE EXCEPTION 'Cheese cut must preserve output quantity and value in quarantine without available stock.';
+    RAISE EXCEPTION 'Cheese cut must create costed, available intermediate product lots exactly once.';
   END IF;
   IF v_cut.source_cost <> v_cut.output_cost + v_cut.secondary_cost + v_cut.waste_cost + v_cut.unexplained_cost THEN
     RAISE EXCEPTION 'Cut cost does not reconcile to its source cost.';
@@ -326,67 +409,23 @@ BEGIN
 END;
 $test$;
 
--- Quality inspects and releases both prepared outputs; each release posts the
--- same prepared lot quantity and value exactly once, without a purchase receipt.
-INSERT INTO public.profiles (id, full_name, email, role)
-VALUES (auth.uid(), 'Cheese preparation test inspector',
-  'cheese-preparation-inspector-' || auth.uid()::text || '@example.test', 'admin')
-ON CONFLICT (id) DO NOTHING;
+-- Selected prepared ingredients are available directly; they do not wait for a Quality inspection.
 DO $test$
 DECLARE
-  v_output_lot_id uuid;
+  v_cut public.cheese_preparation_operations%ROWTYPE;
 BEGIN
-  SELECT output_lot_id INTO v_output_lot_id FROM public.cheese_preparation_operations
-  WHERE id = current_setting('test.cut_id')::uuid;
-  BEGIN
-    UPDATE public.raw_material_lots
-    SET status = 'available', storage_condition = 'refrigerated',
-        inventory_location_id = current_setting('test.location_id')::uuid,
-        expiration_date = current_date + 10
-    WHERE id = v_output_lot_id;
-    RAISE EXCEPTION 'Prepared lot bypassed Quality release.';
-  EXCEPTION WHEN check_violation THEN NULL;
-  END;
-  IF (SELECT status FROM public.raw_material_lots WHERE id = v_output_lot_id) <> 'quarantine'
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.party_material_id')::uuid) <> 0 THEN
-    RAISE EXCEPTION 'Direct availability change bypassed Quality or altered stock.';
+  SELECT * INTO v_cut FROM public.cheese_preparation_operations WHERE id = current_setting('test.cut_id')::uuid;
+  IF EXISTS (SELECT 1 FROM public.quality_inspections
+      WHERE raw_material_lot_id IN (v_cut.output_lot_id, v_cut.secondary_lot_id))
+     OR EXISTS (SELECT 1 FROM public.quality_release_decisions
+      WHERE raw_material_lot_id IN (v_cut.output_lot_id, v_cut.secondary_lot_id))
+     OR (SELECT count(*) FROM public.prepared_ingredient_product_lot_migrations
+         WHERE raw_material_lot_id IN (v_cut.output_lot_id, v_cut.secondary_lot_id)
+           AND transfer_type = 'direct_preparation') <> 2 THEN
+    RAISE EXCEPTION 'Direct cheese preparation must not require a Quality inspection or release.';
   END IF;
 END;
 $test$;
-SELECT set_config('test.stick_inspection_id', public.record_prepared_ingredient_quality_inspection(
-  (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.cut_id')::uuid),
-  1, 'Party sticks quality', '[{"criterion":"Appearance","passed":true}]'::jsonb, '[]'::jsonb
-)::text, true);
-SELECT set_config('test.stick_release_id', public.release_prepared_ingredient_quality_lot(
-  current_setting('test.stick_inspection_id')::uuid, 'refrigerated',
-  current_setting('test.location_id')::uuid, current_date + 10, 'Release sticks'
-)::text, true);
-SELECT set_config('test.stick_release_retry_id', public.release_prepared_ingredient_quality_lot(
-  current_setting('test.stick_inspection_id')::uuid, 'refrigerated',
-  current_setting('test.location_id')::uuid, current_date + 10, 'Release sticks'
-)::text, true);
-SELECT set_config('test.trim_inspection_id', public.record_prepared_ingredient_quality_inspection(
-  (SELECT secondary_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.cut_id')::uuid),
-  0.001, 'Trim quality', '[{"criterion":"Appearance","passed":true}]'::jsonb, '[]'::jsonb
-)::text, true);
-SELECT set_config('test.trim_release_id', public.release_prepared_ingredient_quality_lot(
-  current_setting('test.trim_inspection_id')::uuid, 'refrigerated',
-  current_setting('test.location_id')::uuid, current_date + 10, 'Release trim'
-)::text, true);
-DO $test$
-BEGIN
-  IF current_setting('test.stick_release_id')::uuid <> current_setting('test.stick_release_retry_id')::uuid
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.party_material_id')::uuid) <> 65
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0.245
-     OR (SELECT status FROM public.raw_material_lots WHERE id = (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.cut_id')::uuid)) <> 'available'
-     OR (SELECT storage_condition FROM public.raw_material_lots WHERE id = (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.cut_id')::uuid)) <> 'refrigerated'
-     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'prepared_ingredient_quality_release' AND reference_id = current_setting('test.stick_release_id')::uuid) <> 1
-     OR (SELECT count(*) FROM public.quality_release_decisions WHERE inspection_id = current_setting('test.stick_inspection_id')::uuid) <> 1 THEN
-    RAISE EXCEPTION 'Quality did not release prepared sticks and trim exactly once with storage metadata.';
-  END IF;
-END;
-$test$;
-
 SELECT set_config('test.trim_lot_id', (
   SELECT secondary_lot_id::text FROM public.cheese_preparation_operations WHERE id = current_setting('test.cut_id')::uuid
 ), true);
@@ -405,7 +444,7 @@ BEGIN
     PERFORM public.record_cheese_grating(
       current_setting('test.trim_lot_id')::uuid,
       current_setting('test.source_material_id')::uuid,
-      0.245, 0.237, 0.008, gen_random_uuid(),
+      0.245, 0.237, 0.008, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(),
       'Debe rechazar queso de entrada como salida de rallado'
     );
     RAISE EXCEPTION 'Cheese grating accepted a non-grated material.';
@@ -413,19 +452,30 @@ BEGIN
   END;
   IF (SELECT count(*) FROM public.cheese_preparation_operations) <> v_operation_count
      OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation') <> v_movement_count
-     OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0.245
+     OR NOT EXISTS (
+       SELECT 1 FROM public.product_lots AS lot
+       JOIN public.prepared_ingredient_product_lot_migrations AS transfer ON transfer.product_lot_id = lot.id
+       WHERE transfer.raw_material_lot_id = current_setting('test.trim_lot_id')::uuid
+         AND transfer.transfer_type = 'direct_preparation'
+         AND lot.quantity = 0.245 AND lot.remaining_value = 4.9000 AND lot.status = 'available'
+     )
+     OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0
+     OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 'quarantine'
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> v_trim_stock
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> v_target_stock THEN
     RAISE EXCEPTION 'Rejected grated-material identity wrote partial operations or changed balances.';
   END IF;
 
-  UPDATE public.raw_material_lots SET expiration_date = current_date - 1
-  WHERE id = current_setting('test.trim_lot_id')::uuid;
+  UPDATE public.product_lots
+  SET expiration_date = current_date - 1
+  WHERE id = (SELECT product_lot_id FROM public.prepared_ingredient_product_lot_migrations
+    WHERE raw_material_lot_id = current_setting('test.trim_lot_id')::uuid
+      AND transfer_type = 'direct_preparation');
   BEGIN
     PERFORM public.record_cheese_grating(
       current_setting('test.trim_lot_id')::uuid,
       current_setting('test.grated_material_id')::uuid,
-      0.245, 0.237, 0.008, gen_random_uuid(),
+      0.245, 0.237, 0.008, (timezone('America/Mexico_City', statement_timestamp())::date + 7), gen_random_uuid(),
       'Debe rechazar recorte vencido'
     );
     RAISE EXCEPTION 'Cheese grating accepted an expired trim lot.';
@@ -433,23 +483,35 @@ BEGIN
   END;
   IF (SELECT count(*) FROM public.cheese_preparation_operations) <> v_operation_count
      OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation') <> v_movement_count
-     OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0.245
-     OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 'available'
+     OR NOT EXISTS (
+       SELECT 1 FROM public.product_lots AS lot
+       JOIN public.prepared_ingredient_product_lot_migrations AS transfer ON transfer.product_lot_id = lot.id
+       WHERE transfer.raw_material_lot_id = current_setting('test.trim_lot_id')::uuid
+         AND transfer.transfer_type = 'direct_preparation'
+         AND lot.quantity = 0.245 AND lot.remaining_value = 4.9000 AND lot.status = 'available'
+         AND lot.expiration_date = current_date - 1
+     )
+     OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0
+     OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 'quarantine'
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> v_trim_stock
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> v_target_stock THEN
     RAISE EXCEPTION 'Rejected expired grating wrote partial operations or changed balances.';
   END IF;
-  UPDATE public.raw_material_lots SET expiration_date = current_date + 30
-  WHERE id = current_setting('test.trim_lot_id')::uuid;
+  UPDATE public.product_lots
+  SET expiration_date = (timezone('America/Mexico_City', statement_timestamp())::date + 7)
+  WHERE id = (SELECT product_lot_id FROM public.prepared_ingredient_product_lot_migrations
+    WHERE raw_material_lot_id = current_setting('test.trim_lot_id')::uuid
+      AND transfer_type = 'direct_preparation');
 END;
 $test$;
 SELECT set_config('test.grate_id', public.record_cheese_grating(
   current_setting('test.trim_lot_id')::uuid,
   current_setting('test.grated_material_id')::uuid,
   0.245,
-  0.237, 0.008, current_setting('test.grate_key')::uuid,
+  0.237, 0.008, (timezone('America/Mexico_City', statement_timestamp())::date + 7), current_setting('test.grate_key')::uuid,
   '245 g de recorte: 237 g rallados y 8 g de merma'
 )::text, true);
+SELECT set_config('test.legacy_grated_lot_id', gen_random_uuid()::text, true);
 SELECT set_config('test.grated_output_cost', (
   SELECT output_cost::text FROM public.cheese_preparation_operations
   WHERE id = current_setting('test.grate_id')::uuid
@@ -458,7 +520,7 @@ SELECT set_config('test.grate_retry_id', public.record_cheese_grating(
   current_setting('test.trim_lot_id')::uuid,
   current_setting('test.grated_material_id')::uuid,
   0.245,
-  0.237, 0.008, current_setting('test.grate_key')::uuid,
+  0.237, 0.008, (timezone('America/Mexico_City', statement_timestamp())::date + 7), current_setting('test.grate_key')::uuid,
   '245 g de recorte: 237 g rallados y 8 g de merma'
 )::text, true);
 RESET ROLE;
@@ -479,15 +541,40 @@ BEGIN
     RAISE EXCEPTION 'Grating quantities or costs did not reconcile.';
   END IF;
   IF (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0
-     OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 'depleted'
-     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0
-     OR (SELECT current_stock * average_cost FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0
-     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation' AND reference_id = v_grate.id) <> 1
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0
-     OR (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0
-     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_grate.output_lot_id) <> v_grate.output_cost THEN
-    RAISE EXCEPTION 'Trim was not fully consumed or grating retry duplicated a movement.';
+     OR (SELECT status FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 'quarantine'
+     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = current_setting('test.trim_lot_id')::uuid) <> 0 THEN
+    RAISE EXCEPTION 'Direct-preparation trim bridge should remain quarantined with zero quantity and value.';
+  END IF;
+  IF NOT EXISTS (
+       SELECT 1 FROM public.prepared_ingredient_product_lot_migrations AS transfer
+       JOIN public.product_lots AS lot ON lot.id = transfer.product_lot_id
+       WHERE transfer.raw_material_lot_id = current_setting('test.trim_lot_id')::uuid
+         AND transfer.transfer_type = 'direct_preparation'
+         AND lot.quantity = 0 AND lot.status = 'depleted' AND lot.remaining_value = 0
+     ) THEN
+    RAISE EXCEPTION 'Consumed trim product lot should be depleted with zero quantity and value.';
+  END IF;
+  IF (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0
+     OR (SELECT current_stock * average_cost FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> 0 THEN
+    RAISE EXCEPTION 'Trim bridge raw-material stock/value should remain zero.';
+  END IF;
+  IF (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation' AND reference_id = v_grate.id) <> 1 THEN
+    RAISE EXCEPTION 'Grating retry duplicated or omitted the inventory movement.';
+  END IF;
+  IF (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0
+     OR (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0 THEN
+    RAISE EXCEPTION 'Direct grated output should not leave a raw-material stock balance.';
+  END IF;
+  IF (SELECT quantity FROM public.raw_material_lots WHERE id = v_grate.output_lot_id) <> 0
+     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_grate.output_lot_id) <> 0
+     OR NOT EXISTS (
+       SELECT 1 FROM public.prepared_ingredient_product_lot_migrations AS transfer
+       JOIN public.product_lots AS lot ON lot.id = transfer.product_lot_id
+       WHERE transfer.raw_material_lot_id = v_grate.output_lot_id
+         AND transfer.transfer_type = 'direct_preparation'
+         AND lot.quantity = 0.237 AND lot.remaining_value = v_grate.output_cost AND lot.status = 'available'
+     ) THEN
+    RAISE EXCEPTION 'Grated output cost was not transferred to its available intermediate product lot.';
   END IF;
   v_total_final_cost := v_cut.output_cost + v_grate.output_cost + v_cut.waste_cost + v_grate.waste_cost;
   IF v_total_final_cost <> v_cut.source_cost OR v_cut.source_cost <> 18.1400 THEN
@@ -502,8 +589,35 @@ BEGIN
 END;
 $test$;
 
+-- Keep the legacy quarantine/release and storage-correction regression on its own
+-- historical lot; direct preparation output above is already product inventory.
+INSERT INTO public.raw_material_lots (
+  id, raw_material_id, lot_number, expiration_date, quantity, unit_cost,
+  remaining_value, status, inventory_location_id, storage_condition
+)
+VALUES (
+  current_setting('test.legacy_grated_lot_id')::uuid,
+  current_setting('test.grated_material_id')::uuid,
+  'CHEESE-LEGACY-GRATED-' || left(current_setting('test.admin_id'), 8),
+  current_date + 6, 0.237, 20, 4.7400, 'quarantine',
+  current_setting('test.location_id')::uuid, 'refrigerated'
+);
+INSERT INTO public.cheese_preparation_operations (
+  idempotency_key, operation_type, source_lot_id, source_material_id,
+  source_quantity, source_unit_cost, source_cost, output_material_id, output_lot_id,
+  output_quantity, output_weight_kg, output_cost, secondary_quantity, secondary_cost,
+  waste_quantity, waste_cost, unexplained_quantity, unexplained_cost, reason, created_by
+)
+VALUES (
+  gen_random_uuid(), 'grate', current_setting('test.trim_lot_id')::uuid,
+  current_setting('test.trim_material_id')::uuid, 0.245, 20, 4.9000,
+  current_setting('test.grated_material_id')::uuid,
+  current_setting('test.legacy_grated_lot_id')::uuid, 0.237, 0.237, 4.7400,
+  0, 0, 0.008, 0.1600, 0, 0, 'Legacy QA release regression fixture',
+  current_setting('test.admin_id')::uuid
+);
 SELECT set_config('test.grated_inspection_id', public.record_prepared_ingredient_quality_inspection(
-  (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid),
+  current_setting('test.legacy_grated_lot_id')::uuid,
   0.001, 'Grated cheese quality', '[{"criterion":"Appearance","passed":true}]'::jsonb, '[]'::jsonb
 )::text, true);
 DO $test$
@@ -516,10 +630,7 @@ BEGIN
       AND inspection.accepted_quantity = 0.001
       AND inspection.rejected_quantity = 0
       AND inspection.subject_type = 'raw_material_lot'
-      AND inspection.raw_material_lot_id = (
-        SELECT output_lot_id FROM public.cheese_preparation_operations
-        WHERE id = current_setting('test.grate_id')::uuid
-      )
+      AND inspection.raw_material_lot_id = current_setting('test.legacy_grated_lot_id')::uuid
   ) THEN
     RAISE EXCEPTION 'Prepared ingredient inspection did not persist an unambiguous passed result.';
   END IF;
@@ -529,7 +640,7 @@ DO $test$
 DECLARE
   v_location_id uuid;
   v_rejected boolean;
-  v_output_lot_id uuid := (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid);
+  v_output_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
 BEGIN
   IF (SELECT location_use FROM public.inventory_locations
       WHERE id = current_setting('test.unclassified_location_id')::uuid) IS NOT NULL
@@ -546,7 +657,7 @@ BEGIN
       PERFORM public.release_prepared_ingredient_quality_lot(
         current_setting('test.grated_inspection_id')::uuid,
         'refrigerated', v_location_id,
-        current_date + 10, 'Storage compatibility regression'
+        current_date + 5, 'Storage compatibility regression'
       );
     EXCEPTION WHEN check_violation THEN
       v_rejected := true;
@@ -567,25 +678,70 @@ END;
 $test$;
 SELECT set_config('test.grated_release_id', public.release_prepared_ingredient_quality_lot(
   current_setting('test.grated_inspection_id')::uuid, 'refrigerated',
-  current_setting('test.location_id')::uuid, current_date + 10, 'Release grated cheese'
+  current_setting('test.location_id')::uuid, current_date + 5, 'Release grated cheese'
 )::text, true);
 DO $test$
+DECLARE
+  v_raw_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
+  v_material_id uuid := current_setting('test.grated_material_id')::uuid;
+  v_output_cost numeric := (SELECT output_cost FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid);
 BEGIN
-  IF (SELECT status FROM public.raw_material_lots WHERE id = (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid)) <> 'available'
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0.237
-     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid)) <> (SELECT output_cost FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid)
-     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'prepared_ingredient_quality_release' AND reference_id = current_setting('test.grated_release_id')::uuid) <> 1 THEN
-    RAISE EXCEPTION 'Quality did not release the grated cheese with its preparation value exactly once.';
+  IF (SELECT status FROM public.raw_material_lots WHERE id = v_raw_lot_id) <> 'available'
+     OR (SELECT quantity FROM public.raw_material_lots WHERE id = v_raw_lot_id) <> 0
+     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_raw_lot_id) <> 0
+     OR (SELECT current_stock FROM public.raw_materials WHERE id = v_material_id) <> 0
+     OR NOT EXISTS (
+       SELECT 1
+       FROM public.prepared_ingredient_product_lot_migrations AS transfer
+       JOIN public.product_lots AS product_lot ON product_lot.id = transfer.product_lot_id
+       WHERE transfer.raw_material_lot_id = v_raw_lot_id
+         AND transfer.quality_release_decision_id = current_setting('test.grated_release_id')::uuid
+         AND transfer.transfer_type = 'quality_release'
+         AND transfer.transferred_quantity = 0.237
+         AND transfer.transferred_value = v_output_cost
+         AND product_lot.status = 'available'
+         AND product_lot.quantity = 0.237
+         AND product_lot.remaining_value = v_output_cost
+         AND product_lot.expiration_date = current_date + 5
+         AND product_lot.inventory_location_id = current_setting('test.location_id')::uuid
+     )
+     OR (SELECT count(*) FROM public.inventory_movements
+       WHERE reference_type = 'prepared_ingredient_quality_release'
+         AND reference_id = current_setting('test.grated_release_id')::uuid
+         AND item_type = 'product') <> 1 THEN
+    RAISE EXCEPTION 'Quality did not transfer the grated cheese value to exactly one prepared product lot.';
   END IF;
 END;
 $test$;
--- Recreate the already-released legacy lot that was stored dry before the
--- prepared-ingredient storage policy existed.
-ALTER TABLE public.raw_material_lots DISABLE TRIGGER raw_material_lots_guard_prepared_storage_compatibility;
+-- The release assertion above covers today's transfer into product_lots.
+-- Rebuild the pre-migration raw-lot representation to independently exercise
+-- the legacy storage-correction RPC against the state it owns.
+SELECT set_config('test.legacy_released_product_lot_id', (
+  SELECT product_lot_id::text FROM public.prepared_ingredient_product_lot_migrations
+  WHERE raw_material_lot_id = current_setting('test.legacy_grated_lot_id')::uuid
+), true);
+RESET ROLE;
+DELETE FROM public.inventory_movements
+WHERE reference_type = 'prepared_ingredient_quality_release'
+  AND reference_id = current_setting('test.grated_release_id')::uuid;
+DELETE FROM public.prepared_ingredient_product_lot_migrations
+WHERE raw_material_lot_id = current_setting('test.legacy_grated_lot_id')::uuid;
+ALTER TABLE public.product_lots DISABLE TRIGGER USER;
+DELETE FROM public.product_lots
+WHERE id = current_setting('test.legacy_released_product_lot_id')::uuid;
+ALTER TABLE public.product_lots ENABLE TRIGGER USER;
+ALTER TABLE public.raw_material_lots DISABLE TRIGGER USER;
 UPDATE public.raw_material_lots
-SET storage_condition = 'dry', inventory_location_id = current_setting('test.dry_location_id')::uuid
-WHERE id = (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid);
-ALTER TABLE public.raw_material_lots ENABLE TRIGGER raw_material_lots_guard_prepared_storage_compatibility;
+SET status = 'available', storage_condition = 'dry',
+    inventory_location_id = current_setting('test.dry_location_id')::uuid,
+    expiration_date = current_date + 6, quantity = 0.237,
+    remaining_value = current_setting('test.grated_output_cost')::numeric
+WHERE id = current_setting('test.legacy_grated_lot_id')::uuid;
+ALTER TABLE public.raw_material_lots ENABLE TRIGGER USER;
+UPDATE public.raw_materials
+SET current_stock = 0.237,
+    average_cost = round(current_setting('test.grated_output_cost')::numeric / 0.237, 4)
+WHERE id = current_setting('test.grated_material_id')::uuid;
 -- The correction RPC must reject an incompatible configured destination and
 -- an unauthorized actor before changing the lot or aggregate stock.
 RESET ROLE;
@@ -598,7 +754,7 @@ SET LOCAL ROLE authenticated;
 DO $test$
 DECLARE
   v_rejected boolean := false;
-  v_lot_id uuid := (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid);
+  v_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
 BEGIN
   BEGIN
     PERFORM public.retain_prepared_ingredient_for_storage_correction(
@@ -636,7 +792,7 @@ SELECT set_config('request.jwt.claim.sub', current_setting('test.non_admin_id'),
 DO $test$
 DECLARE
   v_rejected boolean := false;
-  v_lot_id uuid := (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid);
+  v_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
 BEGIN
   BEGIN
     PERFORM public.retain_prepared_ingredient_for_storage_correction(
@@ -665,11 +821,11 @@ SELECT set_config('test.storage_correction_retry_id', public.retain_prepared_ing
   current_setting('test.grated_inspection_id')::uuid,
   'Different retry payload is ignored after the original correction is recorded'
 )::text, true);
+
 DO $test$
 DECLARE
-  v_lot_id uuid := (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid);
+  v_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
   v_release_rejected boolean := false;
-  v_fefo_rejected boolean := false;
 BEGIN
   IF current_setting('test.storage_correction_id') <> current_setting('test.storage_correction_retry_id')
      OR NOT EXISTS (
@@ -704,7 +860,7 @@ BEGIN
   BEGIN
     PERFORM public.release_prepared_ingredient_quality_lot(
       current_setting('test.grated_inspection_id')::uuid, 'refrigerated',
-      current_setting('test.location_id')::uuid, current_date + 10, 'Retry the old release'
+      current_setting('test.location_id')::uuid, current_date + 5, 'Retry the old release'
     );
   EXCEPTION WHEN unique_violation THEN
     v_release_rejected := true;
@@ -716,10 +872,39 @@ BEGIN
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0
      OR (SELECT count(*) FROM public.inventory_movements
          WHERE reference_type = 'prepared_ingredient_quality_release'
-           AND reference_id = current_setting('test.grated_release_id')::uuid) <> 1 THEN
+           AND reference_id = current_setting('test.grated_release_id')::uuid) <> 0 THEN
     RAISE EXCEPTION 'The old Quality decision must not release a corrected lot again.';
   END IF;
 
+
+END;
+$test$;
+-- The synthetic open order is needed only for the held-lot FEFO rejection.
+-- Create it immediately before that check and remove it immediately after.
+RESET ROLE;
+INSERT INTO public.production_orders (
+  id, production_number, recipe_id, production_status, planned_quantity, produced_quantity
+)
+VALUES (
+  current_setting('test.fefo_order_id')::uuid,
+  'CHEESE-RETENTION-' || left(current_setting('test.admin_id'), 8),
+  current_setting('test.fefo_recipe_id')::uuid, 'released', 1, 0
+);
+INSERT INTO public.production_order_items (
+  id, production_order_id, raw_material_id, planned_quantity, consumed_quantity, status
+)
+VALUES (
+  current_setting('test.fefo_item_id')::uuid,
+  current_setting('test.fefo_order_id')::uuid,
+  current_setting('test.grated_material_id')::uuid, 0.001, 0, 'pending'
+);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', current_setting('test.admin_id'), true);
+DO $test$
+DECLARE
+  v_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
+  v_fefo_rejected boolean := false;
+BEGIN
   BEGIN
     PERFORM public.consume_production_material_fefo(
       current_setting('test.fefo_item_id')::uuid,
@@ -742,23 +927,31 @@ BEGIN
   END IF;
 END;
 $test$;
+-- The open order exists only to prove FEFO rejects this held raw-lot fixture.
+-- Remove it before the separate reinspection and product-lot quality release.
+RESET ROLE;
+DELETE FROM public.production_order_items
+WHERE id = current_setting('test.fefo_item_id')::uuid;
+DELETE FROM public.production_orders
+WHERE id = current_setting('test.fefo_order_id')::uuid;
+SET LOCAL ROLE authenticated;
 -- An administrator may move a held lot only between explicitly compatible
 -- prepared-ingredient locations; the move preserves its hold and inventory value.
 SELECT set_config('test.held_transfer_id', public.transfer_raw_material_lot_location(
-  (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid),
+  current_setting('test.legacy_grated_lot_id')::uuid,
   current_setting('test.alt_location_id')::uuid,
   'Move retained cheese to the second refrigerated semielaborated location',
   current_setting('test.held_transfer_key')::uuid
 )::text, true);
 SELECT set_config('test.held_transfer_retry_id', public.transfer_raw_material_lot_location(
-  (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid),
+  current_setting('test.legacy_grated_lot_id')::uuid,
   current_setting('test.alt_location_id')::uuid,
   'Move retained cheese to the second refrigerated semielaborated location',
   current_setting('test.held_transfer_key')::uuid
 )::text, true);
 DO $test$
 DECLARE
-  v_lot_id uuid := (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid);
+  v_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
   v_rejected boolean := false;
   v_transfer_count integer;
 BEGIN
@@ -845,7 +1038,7 @@ BEGIN
 END;
 $test$;
 SELECT set_config('test.corrected_lot_inspection_id', public.record_prepared_ingredient_quality_inspection(
-  (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid),
+  current_setting('test.legacy_grated_lot_id')::uuid,
   0.001, 'Quality reinspection after storage correction', '[{"criterion":"Appearance","passed":true}]'::jsonb, '[]'::jsonb
 )::text, true);
 RESET ROLE;
@@ -856,13 +1049,13 @@ SET LOCAL ROLE authenticated;
 DO $test$
 DECLARE
   v_rejected boolean := false;
-  v_lot_id uuid := (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid);
+  v_lot_id uuid := current_setting('test.legacy_grated_lot_id')::uuid;
 BEGIN
   PERFORM set_config('request.jwt.claim.sub', current_setting('test.non_admin_id'), true);
   BEGIN
     PERFORM public.release_prepared_ingredient_quality_lot(
       current_setting('test.corrected_lot_inspection_id')::uuid, 'refrigerated',
-      current_setting('test.location_id')::uuid, current_date + 10, 'Unauthorized Quality release attempt'
+      current_setting('test.location_id')::uuid, current_date + 5, 'Unauthorized Quality release attempt'
     );
   EXCEPTION WHEN insufficient_privilege THEN
     v_rejected := true;
@@ -885,11 +1078,11 @@ END;
 $test$;
 SELECT set_config('test.corrected_lot_release_id', public.release_prepared_ingredient_quality_lot(
   current_setting('test.corrected_lot_inspection_id')::uuid, 'refrigerated',
-  current_setting('test.location_id')::uuid, current_date + 10, 'Quality approved the corrected refrigerated lot'
+  current_setting('test.location_id')::uuid, current_date + 5, 'Quality approved the corrected refrigerated lot'
 )::text, true);
 SELECT set_config('test.corrected_lot_release_retry_id', public.release_prepared_ingredient_quality_lot(
   current_setting('test.corrected_lot_inspection_id')::uuid, 'refrigerated',
-  current_setting('test.location_id')::uuid, current_date + 10, 'Quality approved the corrected refrigerated lot'
+  current_setting('test.location_id')::uuid, current_date + 5, 'Quality approved the corrected refrigerated lot'
 )::text, true);
 RESET ROLE;
 DO $test$
@@ -897,16 +1090,30 @@ BEGIN
   IF current_setting('test.corrected_lot_release_id') <> current_setting('test.corrected_lot_release_retry_id')
      OR NOT EXISTS (
       SELECT 1 FROM public.raw_material_lots AS lot
-      WHERE lot.id = (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid)
-        AND lot.status = 'available' AND lot.quantity = 0.237
-        AND lot.remaining_value = current_setting('test.grated_output_cost')::numeric
+      WHERE lot.id = current_setting('test.legacy_grated_lot_id')::uuid
+        AND lot.status = 'available' AND lot.quantity = 0
+        AND lot.remaining_value = 0
         AND lot.storage_condition = 'refrigerated'
         AND lot.inventory_location_id = current_setting('test.location_id')::uuid
     )
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0.237
+     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0
+     OR NOT EXISTS (
+       SELECT 1
+       FROM public.prepared_ingredient_product_lot_migrations AS transfer
+       JOIN public.product_lots AS product_lot ON product_lot.id = transfer.product_lot_id
+       WHERE transfer.raw_material_lot_id = current_setting('test.legacy_grated_lot_id')::uuid
+         AND transfer.quality_release_decision_id = current_setting('test.corrected_lot_release_id')::uuid
+         AND transfer.transfer_type = 'quality_release'
+         AND transfer.transferred_quantity = 0.237
+         AND transfer.transferred_value = current_setting('test.grated_output_cost')::numeric
+         AND product_lot.status = 'available' AND product_lot.quantity = 0.237
+         AND product_lot.remaining_value = current_setting('test.grated_output_cost')::numeric
+         AND product_lot.expiration_date = current_date + 5
+         AND product_lot.inventory_location_id = current_setting('test.location_id')::uuid
+     )
      OR (SELECT count(*) FROM public.inventory_movements
          WHERE reference_type = 'prepared_ingredient_quality_release'
-           AND reference_id IN (current_setting('test.grated_release_id')::uuid, current_setting('test.corrected_lot_release_id')::uuid)) <> 2
+           AND reference_id IN (current_setting('test.grated_release_id')::uuid, current_setting('test.corrected_lot_release_id')::uuid)) <> 1
      OR (SELECT count(*) FROM public.quality_release_decisions
          WHERE id = current_setting('test.corrected_lot_release_id')::uuid
            AND inspection_id = current_setting('test.corrected_lot_inspection_id')::uuid
@@ -916,54 +1123,8 @@ BEGIN
            AND reference_id = current_setting('test.corrected_lot_release_id')::uuid) <> 1
      OR (SELECT count(*) FROM public.inventory_movements
          WHERE reference_type = 'prepared_ingredient_storage_correction'
-           AND reference_id = (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid)) <> 1 THEN
-    RAISE EXCEPTION 'The corrected lot must require a separate Quality release and return to available stock exactly once.';
-  END IF;
-END;
-$test$;
-
--- An available lot transfer also preserves aggregate stock and lot valuation.
-SELECT set_config('test.available_transfer_id', public.transfer_raw_material_lot_location(
-  (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid),
-  current_setting('test.alt_location_id')::uuid,
-  'Move the released cheese to another compatible refrigerated location',
-  current_setting('test.available_transfer_key')::uuid
-)::text, true);
-SELECT set_config('test.available_transfer_retry_id', public.transfer_raw_material_lot_location(
-  (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid),
-  current_setting('test.alt_location_id')::uuid,
-  'Move the released cheese to another compatible refrigerated location',
-  current_setting('test.available_transfer_key')::uuid
-)::text, true);
-DO $test$
-DECLARE
-  v_lot_id uuid := (SELECT output_lot_id FROM public.cheese_preparation_operations WHERE id = current_setting('test.grate_id')::uuid);
-  v_rejected boolean := false;
-BEGIN
-  IF current_setting('test.available_transfer_id') <> current_setting('test.available_transfer_retry_id')
-     OR NOT EXISTS (SELECT 1 FROM public.raw_material_lots
-       WHERE id = v_lot_id AND status = 'available' AND storage_condition = 'refrigerated'
-         AND inventory_location_id = current_setting('test.alt_location_id')::uuid
-         AND quantity = 0.237 AND remaining_value = current_setting('test.grated_output_cost')::numeric)
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0.237
-     OR (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> round(current_setting('test.grated_output_cost')::numeric / 0.237, 4)
-     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer') <> 3 THEN
-    RAISE EXCEPTION 'An available-lot transfer must preserve quantity/value, aggregate valuation and be idempotent.';
-  END IF;
-
-  BEGIN
-    PERFORM public.transfer_raw_material_lot_location(
-      v_lot_id, current_setting('test.dry_location_id')::uuid,
-      'Reject incompatible destination for available lot', gen_random_uuid()
-    );
-  EXCEPTION WHEN check_violation THEN
-    v_rejected := true;
-  END;
-  IF NOT v_rejected
-     OR (SELECT inventory_location_id FROM public.raw_material_lots WHERE id = v_lot_id) <> current_setting('test.alt_location_id')::uuid
-     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.grated_material_id')::uuid) <> 0.237
-     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer') <> 3 THEN
-    RAISE EXCEPTION 'An incompatible available-lot transfer must leave stock and history unchanged.';
+           AND reference_id = current_setting('test.legacy_grated_lot_id')::uuid) <> 1 THEN
+    RAISE EXCEPTION 'The corrected lot must require a separate Quality release and transfer its quantity/value into product inventory exactly once.';
   END IF;
 END;
 $test$;
@@ -981,7 +1142,7 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('test.tiny_cut_id', public.record_cheese_cut(
   current_setting('test.authorized_tiny_source_lot_id')::uuid, 'party',
   current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-  0.0003, 1, 0.0001, 0.0001, 0.0001,
+  0.0003, 1, 0.0001, 0.0001, 0.0001, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.authorized_tiny_cut_key')::uuid,
   'Peso mínimo de 0.0001 kg por partida'
 )::text, true);
@@ -1003,10 +1164,20 @@ BEGIN
 END;
 $test$;
 
+
+
 -- At $129.03/kg, individually rounded cut partitions exceed the rounded input by $0.0001.
-INSERT INTO public.raw_material_lots (id, raw_material_id, lot_number, quantity, unit_cost, status, inventory_location_id)
-VALUES (current_setting('test.rounding_source_lot_id')::uuid, current_setting('test.source_material_id')::uuid,
-  'CHEESE-ROUNDING-' || left(current_setting('test.admin_id'), 8), 0.907, 129.03, 'available', current_setting('test.location_id')::uuid);
+INSERT INTO public.raw_material_lots (
+  id, raw_material_id, lot_number, quantity, unit_cost, remaining_value, status,
+  inventory_location_id, storage_condition
+)
+VALUES (
+  current_setting('test.rounding_source_lot_id')::uuid,
+  current_setting('test.source_material_id')::uuid,
+  'CHEESE-ROUNDING-' || left(current_setting('test.admin_id'), 8),
+  0.907, 129.03, 117.0302, 'available',
+  current_setting('test.source_location_id')::uuid, 'refrigerated'
+);
 UPDATE public.raw_materials SET current_stock = 0.907, average_cost = 129.03, last_cost = 129.03
 WHERE id = current_setting('test.source_material_id')::uuid;
 INSERT INTO public.inventory_movements (item_type, item_id, movement_type, quantity, previous_stock, new_stock, reference_type, reference_id, notes)
@@ -1016,14 +1187,14 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('test.rounding_cut_id', public.record_cheese_cut(
   current_setting('test.rounding_source_lot_id')::uuid, 'party',
   current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-  0.907, 65, 0.650, 0.245, 0.012,
+  0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.rounding_cut_key')::uuid,
   'Rounding residual allocation at 129.03 MXN/kg'
 )::text, true);
 SELECT set_config('test.rounding_retry_id', public.record_cheese_cut(
   current_setting('test.rounding_source_lot_id')::uuid, 'party',
   current_setting('test.party_material_id')::uuid, current_setting('test.trim_material_id')::uuid,
-  0.907, 65, 0.650, 0.245, 0.012,
+  0.907, 65, 0.650, 0.245, 0.012, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
   current_setting('test.rounding_cut_key')::uuid,
   'Rounding residual allocation at 129.03 MXN/kg'
 )::text, true);
@@ -1040,7 +1211,15 @@ BEGIN
      OR v_cut.unexplained_cost <> 0
      OR v_cut.source_cost <> v_cut.output_cost + v_cut.secondary_cost + v_cut.waste_cost + v_cut.unexplained_cost
      OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'cheese_preparation' AND reference_id = v_cut.id) <> 1
-     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = v_cut.output_lot_id) <> v_cut.output_cost THEN
+     OR (SELECT lot.remaining_value
+         FROM public.prepared_ingredient_product_lot_migrations AS transfer
+         JOIN public.product_lots AS lot ON lot.id = transfer.product_lot_id
+         WHERE transfer.raw_material_lot_id = v_cut.output_lot_id) <> v_cut.output_cost
+     OR (SELECT count(*) FROM public.inventory_movements AS movement
+         JOIN public.prepared_ingredient_product_lot_migrations AS transfer
+           ON transfer.id = movement.reference_id
+         WHERE movement.reference_type = 'prepared_ingredient_direct_preparation'
+           AND transfer.raw_material_lot_id = v_cut.output_lot_id) <> 1 THEN
     RAISE EXCEPTION 'Rounded cut operation cost, inventory value, or retry movements did not reconcile.';
   END IF;
 END;
@@ -1079,6 +1258,7 @@ SET LOCAL ROLE authenticated;
 DO $frozen_cheese_preparation_rejected$
 DECLARE
   v_rejected boolean;
+  v_error text;
   v_operations bigint;
   v_lots bigint;
   v_movements bigint;
@@ -1095,7 +1275,7 @@ BEGIN
       current_setting('test.frozen_cheese_lot_id')::uuid, 'party',
       current_setting('test.party_material_id')::uuid,
       current_setting('test.trim_material_id')::uuid,
-      0.1000, 1, 0.0500, 0.0400, 0.0100,
+      0.1000, 1, 0.0500, 0.0400, 0.0100, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
       current_setting('test.frozen_cut_key')::uuid,
       'Reject frozen cheese without approved thawing procedure'
     );
@@ -1122,14 +1302,16 @@ BEGIN
     PERFORM public.record_cheese_grating(
       current_setting('test.frozen_trim_lot_id')::uuid,
       current_setting('test.grated_material_id')::uuid,
-      0.1000, 0.0900, 0.0100,
+      0.1000, 0.0900, 0.0100, (timezone('America/Mexico_City', statement_timestamp())::date + 7),
       current_setting('test.frozen_grate_key')::uuid,
       'Reject frozen cheese trim without approved thawing procedure'
     );
   EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
     v_rejected := true;
   END;
   IF NOT v_rejected
+     OR v_error <> 'Frozen cheese trim cannot be grated without an approved thawing procedure.'
      OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.frozen_trim_lot_id')::uuid) <> 0.1000
      OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = current_setting('test.frozen_trim_lot_id')::uuid) <> 2
      OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.trim_material_id')::uuid) <> v_source_stock
@@ -1146,7 +1328,7 @@ RESET ROLE;
 -- material's habitual destination; available and quarantined stock both block
 -- incompatible reclassification and deactivation.
 UPDATE public.raw_materials
-SET current_stock = current_stock + 0.7500
+SET current_stock = current_stock + 0.7500, average_cost = 20
 WHERE id = current_setting('test.source_material_id')::uuid;
 INSERT INTO public.raw_material_lots (
   id, raw_material_id, lot_number, quantity, unit_cost, remaining_value,
@@ -1163,12 +1345,69 @@ VALUES ('raw_material', current_setting('test.source_material_id')::uuid, 'entry
   (SELECT current_stock - 0.7500 FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid),
   (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid),
   'purchased_lot_storage_test_seed', current_setting('test.purchased_lot_id')::uuid, 'Purchased refrigerated lots for location occupancy guard');
-SET LOCAL ROLE authenticated;
-SELECT public.transfer_raw_material_lot_location(
+-- An available purchased lot transfer preserves quantity, value and aggregate stock;
+-- the frozen test lot from the preceding guard remains in the 0.8500 kg total;
+-- an idempotent retry returns the same movement.
+SELECT set_config('test.available_transfer_id', public.transfer_raw_material_lot_location(
   current_setting('test.purchased_lot_id')::uuid,
   current_setting('test.raw_alt_location_id')::uuid,
-  'Move purchased cheese lot to second compatible raw-material location',
+  'Move the purchased cheese lot to another compatible raw-material location',
   current_setting('test.purchased_transfer_key')::uuid
+)::text, true);
+SELECT set_config('test.available_transfer_retry_id', public.transfer_raw_material_lot_location(
+  current_setting('test.purchased_lot_id')::uuid,
+  current_setting('test.raw_alt_location_id')::uuid,
+  'Move the purchased cheese lot to another compatible raw-material location',
+  current_setting('test.purchased_transfer_key')::uuid
+)::text, true);
+DO $available_purchased_lot_transfer$
+DECLARE
+  v_lot_id uuid := current_setting('test.purchased_lot_id')::uuid;
+  v_rejected boolean := false;
+BEGIN
+  IF current_setting('test.available_transfer_id') <> current_setting('test.available_transfer_retry_id') THEN
+    RAISE EXCEPTION 'Purchased-lot transfer retry returned a different operation.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.raw_material_lots
+       WHERE id = v_lot_id AND status = 'available' AND storage_condition = 'refrigerated'
+         AND inventory_location_id = current_setting('test.raw_alt_location_id')::uuid
+         AND quantity = 0.5000 AND remaining_value = 10) THEN
+    RAISE EXCEPTION 'Purchased-lot transfer changed its physical quantity, value, status or destination.';
+  END IF;
+  IF (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 0.8500 THEN
+    RAISE EXCEPTION 'Purchased-lot transfer changed aggregate stock: expected 0.8500, got %.',
+      (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid);
+  END IF;
+  IF (SELECT average_cost FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 20 THEN
+    RAISE EXCEPTION 'Purchased-lot transfer changed aggregate average cost.';
+  END IF;
+  IF (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer') <> 3 THEN
+    RAISE EXCEPTION 'Purchased-lot transfer duplicated or omitted transfer movements: expected 3, got %.',
+      (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer');
+  END IF;
+  BEGIN
+    PERFORM public.transfer_raw_material_lot_location(
+      v_lot_id, current_setting('test.dry_location_id')::uuid,
+      'Reject incompatible destination for available purchased lot', gen_random_uuid()
+    );
+  EXCEPTION WHEN check_violation THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected
+     OR (SELECT inventory_location_id FROM public.raw_material_lots WHERE id = v_lot_id) <> current_setting('test.raw_alt_location_id')::uuid
+     OR (SELECT current_stock FROM public.raw_materials WHERE id = current_setting('test.source_material_id')::uuid) <> 0.8500
+     OR (SELECT count(*) FROM public.inventory_movements WHERE reference_type = 'raw_material_lot_location_transfer') <> 3 THEN
+    RAISE EXCEPTION 'An incompatible available purchased-lot transfer must reject atomically.';
+  END IF;
+END;
+$available_purchased_lot_transfer$;
+SET LOCAL ROLE authenticated;
+
+SELECT public.transfer_raw_material_lot_location(
+  current_setting('test.quarantined_purchased_lot_id')::uuid,
+  current_setting('test.raw_alt_location_id')::uuid,
+  'Move quarantined purchased cheese lot to second compatible raw-material location',
+  current_setting('test.quarantined_transfer_key')::uuid
 );
 SELECT public.transfer_raw_material_lot_location(
   current_setting('test.quarantined_purchased_lot_id')::uuid,

@@ -7,6 +7,9 @@ import { assertProductionStatus } from './production-order-contract';
 type ProductionOrderRow = PublicTableRow<'production_orders'>;
 type ProductionOrderItemRow = PublicTableRow<'production_order_items'>;
 type RawMaterialRow = PublicTableRow<'raw_materials'>;
+type UnitRow = PublicTableRow<'units_of_measure'>;
+
+export type MobileProductionUnit = Pick<UnitRow, 'code' | 'name'>;
 
 export type MobileProductionOrderSelection = Pick<
   ProductionOrderRow,
@@ -26,6 +29,7 @@ export type MobileProductionOrder = Omit<
   produced_quantity: number;
   production_status: ProductionStatus;
   recipe_name: string;
+  recipe_unit: MobileProductionUnit | null;
 };
 
 export type MobileProductionOrderSummary = MobileProductionOrder & {
@@ -62,12 +66,14 @@ type GroupedProductionItemStatus = Pick<
 export function normalizeMobileProductionOrder(
   order: MobileProductionOrderSelection,
   recipeName: string | null | undefined,
+  recipeUnit: MobileProductionUnit | null | undefined = null,
 ): MobileProductionOrder {
   return {
     ...order,
     produced_quantity: order.produced_quantity ?? 0,
     production_status: assertProductionStatus(order.production_status),
     recipe_name: recipeName ?? '-',
+    recipe_unit: recipeUnit ?? null,
   };
 }
 
@@ -75,9 +81,10 @@ export function normalizeMobileProductionSummary(
   order: MobileProductionOrderSelection,
   recipeName: string | null | undefined,
   items: readonly ProductionItemStatus[],
+  recipeUnit: MobileProductionUnit | null | undefined = null,
 ): MobileProductionOrderSummary {
   return {
-    ...normalizeMobileProductionOrder(order, recipeName),
+    ...normalizeMobileProductionOrder(order, recipeName, recipeUnit),
     total_items: items.length,
     completed_items: items.filter((item) => item.status === 'completed').length,
   };

@@ -73,6 +73,7 @@ DECLARE
     'public.link_reused_mass_surplus_to_product_lot()',
     'public.record_cheese_cut(uuid,text,uuid,uuid,numeric,integer,numeric,numeric,numeric,date,uuid,text)',
     'public.record_cheese_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)',
+    'public.record_cheese_grating_from_raw_material(uuid,uuid,numeric,numeric,numeric,uuid,text)',
     'public.record_ham_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)'
   ];
 BEGIN
@@ -162,6 +163,7 @@ DECLARE
     'public.record_cheese_cut(uuid,text,uuid,uuid,numeric,integer,numeric,numeric,numeric,date,uuid,text)',
     'public.record_cheese_grating(uuid,uuid,numeric,numeric,numeric,uuid,text)',
     'public.record_cheese_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)',
+    'public.record_cheese_grating_from_raw_material(uuid,uuid,numeric,numeric,numeric,uuid,text)',
     'public.record_ham_grating(uuid,uuid,numeric,numeric,numeric,uuid,text)',
     'public.record_ham_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)',
     'public.release_prepared_ingredient_quality_lot(uuid,text,uuid,date,text)',
@@ -232,6 +234,7 @@ DECLARE
     'public.complete_production_order_with_mass_output(uuid,numeric,uuid)',
     'public.record_cheese_cut(uuid,text,uuid,uuid,numeric,integer,numeric,numeric,numeric,date,uuid,text)',
     'public.record_cheese_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)',
+    'public.record_cheese_grating_from_raw_material(uuid,uuid,numeric,numeric,numeric,uuid,text)',
     'public.record_ham_grating(uuid,uuid,numeric,numeric,numeric,date,uuid,text)'
   ];
 BEGIN

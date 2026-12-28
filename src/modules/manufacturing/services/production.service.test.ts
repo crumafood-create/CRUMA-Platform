@@ -17,6 +17,7 @@ const order = (
   recipe_name: 'Receta Masa estándar CRUMAFOOD',
   total_items: 5,
   completed_items: 0,
+  recipe_unit: null,
 });
 
 describe('adaptador de órdenes para la lista móvil de producción', () => {
@@ -34,6 +35,7 @@ describe('adaptador de órdenes para la lista móvil de producción', () => {
         order_number: 'OP-released',
         product_name: 'Receta Masa estándar CRUMAFOOD',
         quantity: 2,
+        quantity_unit_label: 'Unidad base no disponible',
         status: 'released',
         created_at: '2026-11-16T12:00:00.000Z',
       },
@@ -42,9 +44,24 @@ describe('adaptador de órdenes para la lista móvil de producción', () => {
         order_number: 'OP-in_progress',
         product_name: 'Receta Masa estándar CRUMAFOOD',
         quantity: 2,
+        quantity_unit_label: 'Unidad base no disponible',
         status: 'in_progress',
         created_at: '2026-11-16T12:00:00.000Z',
       },
     ]);
+  });
+});
+
+describe('unidad de cantidad en tarjetas de produccion', () => {
+  it.each([
+    [{ code: 'kg', name: 'Kilogramos' }, 'kg'],
+    [{ code: 'pza', name: 'Pieza' }, 'piezas'],
+    [{ code: 'l', name: 'Litros' }, 'l - Litros'],
+  ] as const)('muestra %s como %s', (unit, expectedLabel) => {
+    const summary = toProductionOrderSummaries([
+      { ...order('released'), recipe_unit: unit },
+    ])[0];
+
+    expect(summary?.quantity_unit_label).toBe(expectedLabel);
   });
 });

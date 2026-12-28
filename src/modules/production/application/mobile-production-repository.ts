@@ -9,32 +9,60 @@ import {
   type MobileProductionDetail,
   type MobileProductionItemSelection,
   type MobileProductionOrderSummary,
+  type MobileProductionUnit,
   type MobileRawMaterial,
 } from './mobile-production-contract';
 
 const MOBILE_ORDER_COLUMNS =
   'id, production_number, recipe_id, planned_quantity, produced_quantity, production_status, created_at';
 
-async function loadRecipeNames(
+type RecipeDetails = {
+  name: string;
+  unit: MobileProductionUnit | null;
+};
+
+async function loadRecipeDetails(
   supabase: TypedSupabaseClient,
   recipeIds: readonly string[],
-): Promise<Map<string, string>> {
-  const names = new Map<string, string>();
+): Promise<Map<string, RecipeDetails>> {
+  const details = new Map<string, RecipeDetails>();
 
-  if (recipeIds.length === 0) return names;
+  if (recipeIds.length === 0) return details;
 
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, name')
+    .select('id, name, unit_of_measure_id')
     .in('id', uniqueProductionIds(recipeIds));
 
   if (error) throw new Error(error.message);
 
-  for (const recipe of data ?? []) {
-    names.set(recipe.id, recipe.name);
+  const recipes = data ?? [];
+  const unitIds = uniqueProductionIds(
+    recipes.flatMap((recipe) => recipe.unit_of_measure_id ? [recipe.unit_of_measure_id] : []),
+  );
+  const units = new Map<string, MobileProductionUnit>();
+
+  if (unitIds.length > 0) {
+    const { data: unitRows, error: unitsError } = await supabase
+      .from('units_of_measure')
+      .select('id, code, name')
+      .in('id', unitIds);
+
+    if (unitsError) throw new Error(unitsError.message);
+
+    for (const unit of unitRows ?? []) {
+      units.set(unit.id, { code: unit.code, name: unit.name });
+    }
   }
 
-  return names;
+  for (const recipe of recipes) {
+    details.set(recipe.id, {
+      name: recipe.name,
+      unit: recipe.unit_of_measure_id ? units.get(recipe.unit_of_measure_id) ?? null : null,
+    });
+  }
+
+  return details;
 }
 
 async function loadRawMaterials(
@@ -105,15 +133,16 @@ export async function fetchMobileProductionOrders(
   if (orders.length === 0) return [];
 
   const [recipes, items] = await Promise.all([
-    loadRecipeNames(supabase, orders.map((order) => order.recipe_id)),
+    loadRecipeDetails(supabase, orders.map((order) => order.recipe_id)),
     loadOrderItemStatuses(supabase, orders.map((order) => order.id)),
   ]);
 
   return orders.map((order) =>
     normalizeMobileProductionSummary(
       order,
-      recipes.get(order.recipe_id),
+      recipes.get(order.recipe_id)?.name,
       items.get(order.id) ?? [],
+      recipes.get(order.recipe_id)?.unit,
     ),
   );
 }
@@ -133,7 +162,7 @@ export async function fetchMobileProductionDetail(
   }
 
   const [recipes, rows] = await Promise.all([
-    loadRecipeNames(supabase, [order.recipe_id]),
+    loadRecipeDetails(supabase, [order.recipe_id]),
     loadOrderItems(supabase, orderId),
   ]);
 
@@ -150,7 +179,11 @@ export async function fetchMobileProductionDetail(
   );
 
   return {
-    order: normalizeMobileProductionOrder(order, recipes.get(order.recipe_id)),
+    order: normalizeMobileProductionOrder(
+      order,
+      recipes.get(order.recipe_id)?.name,
+      recipes.get(order.recipe_id)?.unit,
+    ),
     items: materialRows.map((row) =>
       normalizeMobileProductionItem(row, materials.get(row.raw_material_id)),
     ),

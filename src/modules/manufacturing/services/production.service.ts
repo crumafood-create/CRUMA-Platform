@@ -5,12 +5,14 @@ import {
 import type {
   MobileProductionOrderSummary,
 } from '@/modules/production/application/mobile-production-contract';
+import { formatProductionOutputUnitLabel } from '@/modules/production/application/production-output-unit-label';
 
 export type ProductionOrderSummary = {
   id: string;
   order_number: string;
   product_name: string;
   quantity: number;
+  quantity_unit_label: string;
   status: 'draft' | 'released' | 'in_progress' | 'completed' | 'cancelled' | string;
   created_at?: string;
 };
@@ -29,6 +31,7 @@ export function toProductionOrderSummaries(
       order_number: order.production_number,
       product_name: order.recipe_name,
       quantity: order.planned_quantity,
+      quantity_unit_label: formatProductionOutputUnitLabel(order.recipe_unit),
       status: order.production_status,
       created_at: order.created_at,
     }));

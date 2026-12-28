@@ -468,6 +468,22 @@ export default async function ProductionOrderPage({
   const materialMap = new Map(
     materials.map((material) => [material.id, material])
   );
+  const reservedValuedQuantityByItem = new Map<string, number>();
+  if (order.production_status === 'in_progress') {
+    for (const reservation of orderMassReservations ?? []) {
+      if (reservation.reserved_value === null) continue;
+      const remainingReservedQuantity = Math.max(
+        Number(reservation.reserved_quantity) - Number(reservation.consumed_quantity ?? 0),
+        0,
+      );
+      if (remainingReservedQuantity === 0) continue;
+      const currentQuantity = reservedValuedQuantityByItem.get(reservation.production_order_item_id) ?? 0;
+      reservedValuedQuantityByItem.set(
+        reservation.production_order_item_id,
+        Math.round((currentQuantity + remainingReservedQuantity) * 10_000) / 10_000,
+      );
+    }
+  }
 
   const canProduce =
     ingredients.every((item) => {
@@ -476,6 +492,7 @@ export default async function ProductionOrderPage({
           Number(item.planned_quantity),
           Number(item.consumed_quantity ?? 0),
           massLots.filter((lot) => lot.product_id === item.product_id),
+          reservedValuedQuantityByItem.get(item.id) ?? 0,
         ).sufficient;
       }
       if (!item.raw_material_id) return false;
@@ -591,17 +608,19 @@ export default async function ProductionOrderPage({
 
               const required = Number(item.planned_quantity);
               const consumed = Number(item.consumed_quantity ?? 0);
+              const reservedForOrder = reservedValuedQuantityByItem.get(item.id) ?? 0;
 
               const intermediateStock = item.product_id
                 ? getIntermediateProductStockStatus(
                     required,
                     consumed,
                     massLots.filter((lot) => lot.product_id === item.product_id),
+                    reservedForOrder,
                   )
                 : null;
               const available = item.raw_material_id
                 ? stockMap[item.raw_material_id] ?? 0
-                : intermediateStock?.valuedQuantity ?? 0;
+                : Math.max((intermediateStock?.valuedQuantity ?? 0) - reservedForOrder, 0);
               const stockStatus = intermediateStock ?? getPendingIngredientStockStatus(
                 required,
                 consumed,
@@ -652,8 +671,12 @@ export default async function ProductionOrderPage({
                     </div> : null}
 
                     <div>
-                      Disponible: {available} {massProduct?.unitLabel ?? ''}
+                      {reservedForOrder > 0 ? 'Disponible para otras órdenes' : 'Disponible'}: {available} {massProduct?.unitLabel ?? ''}
                     </div>
+
+                    {reservedForOrder > 0 ? <div>
+                      Reservado por esta orden: {reservedForOrder} {massProduct?.unitLabel ?? ''}
+                    </div> : null}
 
                     {intermediateStock ? <div>
                       Existencia física: {intermediateStock.physicalQuantity} {massProduct?.unitLabel ?? ''}

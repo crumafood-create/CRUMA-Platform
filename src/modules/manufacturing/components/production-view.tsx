@@ -42,7 +42,7 @@ function ProductionCard({ order }: { order: ProductionOrderSummary }) {
 
       <div className="mt-5 flex items-center justify-between border-t pt-4 text-sm">
         <span className="text-gray-500">Cantidad a Producir:</span>
-        <span className="font-bold text-gray-900">{order.quantity} unidades</span>
+        <span className="font-bold text-gray-900">{order.quantity} {order.quantity_unit_label}</span>
       </div>
 
       <div className="mt-4 flex justify-end">

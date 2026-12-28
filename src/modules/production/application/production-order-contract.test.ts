@@ -126,3 +126,14 @@ describe('contrato tipado de órdenes de producción', () => {
     expect(state.production_status).toBe('released');
   });
 });
+
+describe('stock de producto intermedio reservado por la orden', () => {
+  it('cuenta como suficiente el saldo costeado apartado para esta orden', () => {
+    expect(getIntermediateProductStockStatus(0.275, 0, [], 0.275)).toMatchObject({
+      pendingQuantity: 0.275,
+      shortageQuantity: 0,
+      sufficient: true,
+      valuedQuantity: 0.275,
+    });
+  });
+});

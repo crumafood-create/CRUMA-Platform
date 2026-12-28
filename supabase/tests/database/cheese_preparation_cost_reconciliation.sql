@@ -1456,4 +1456,77 @@ END;
 $purchased_lots_protect_their_location$;
 RESET ROLE;
 
+-- Direct cheddar grating accepts the refrigerated raw-material lot alongside
+-- recorte, and atomically reconciles raw cost, measured waste, and prepared stock.
+SELECT set_config('test.raw_cheddar_source_lot_id', gen_random_uuid()::text, true);
+SELECT set_config('test.raw_cheddar_key', gen_random_uuid()::text, true);
+UPDATE public.products AS product
+SET default_storage_use = 'prepared_ingredient',
+    required_storage_condition = 'refrigerated',
+    default_inventory_location_id = current_setting('test.location_id')::uuid
+FROM public.raw_materials AS material
+WHERE material.id = current_setting('test.grated_material_id')::uuid
+  AND product.id = material.prepared_product_id;
+UPDATE public.raw_materials
+SET current_stock = current_stock + 0.2800
+WHERE id = current_setting('test.source_material_id')::uuid;
+INSERT INTO public.raw_material_lots (
+  id, raw_material_id, lot_number, expiration_date, quantity,
+  unit_cost, remaining_value, status, inventory_location_id, storage_condition
+) VALUES (
+  current_setting('test.raw_cheddar_source_lot_id')::uuid,
+  current_setting('test.source_material_id')::uuid,
+  'CHEESE-RAW-GRATE-' || left(current_setting('test.admin_id'), 8),
+  current_date + 5, 0.2800, 20, 5.6000, 'available',
+  current_setting('test.source_location_id')::uuid, 'refrigerated'
+);
+INSERT INTO public.inventory_movements (
+  item_type, item_id, movement_type, quantity, previous_stock, new_stock,
+  reference_type, reference_id, notes
+)
+SELECT 'raw_material', material.id, 'entry', 0.2800,
+  material.current_stock - 0.2800, material.current_stock,
+  'direct_preparation_test_seed', current_setting('test.raw_cheddar_source_lot_id')::uuid,
+  'Seed refrigerated cheddar for direct-grating regression'
+FROM public.raw_materials AS material
+WHERE material.id = current_setting('test.source_material_id')::uuid;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', current_setting('test.admin_id'), true);
+SELECT set_config('test.raw_cheddar_operation_id', public.record_cheese_grating_from_raw_material(
+  current_setting('test.raw_cheddar_source_lot_id')::uuid,
+  current_setting('test.grated_material_id')::uuid,
+  0.2800, 0.2750, 0.0050,
+  current_setting('test.raw_cheddar_key')::uuid,
+  'Rallado directo de cheddar refrigerado'
+)::text, true);
+RESET ROLE;
+DO $direct_raw_cheddar_grating$
+DECLARE
+  v_operation public.cheese_preparation_operations%ROWTYPE;
+  v_transfer public.prepared_ingredient_product_lot_migrations%ROWTYPE;
+BEGIN
+  SELECT * INTO v_operation FROM public.cheese_preparation_operations
+  WHERE id = current_setting('test.raw_cheddar_operation_id')::uuid;
+  SELECT * INTO v_transfer FROM public.prepared_ingredient_product_lot_migrations
+  WHERE raw_material_lot_id = v_operation.output_lot_id;
+  IF v_operation.operation_type <> 'grate'
+     OR v_operation.source_lot_id <> current_setting('test.raw_cheddar_source_lot_id')::uuid
+     OR v_operation.source_cost <> 5.6000 OR v_operation.output_cost <> 5.5000
+     OR v_operation.waste_cost <> 0.1000 OR v_operation.unexplained_quantity <> 0
+     OR v_transfer.transfer_type <> 'direct_preparation'
+     OR v_transfer.transferred_quantity <> 0.2750 OR v_transfer.transferred_value <> 5.5000
+     OR (SELECT quantity FROM public.raw_material_lots WHERE id = current_setting('test.raw_cheddar_source_lot_id')::uuid) <> 0
+     OR (SELECT remaining_value FROM public.raw_material_lots WHERE id = current_setting('test.raw_cheddar_source_lot_id')::uuid) <> 0
+     OR (SELECT quantity FROM public.product_lots WHERE id = v_transfer.product_lot_id) <> 0.2750
+     OR (SELECT remaining_value FROM public.product_lots WHERE id = v_transfer.product_lot_id) <> 5.5000
+     OR (SELECT expiration_date FROM public.product_lots WHERE id = v_transfer.product_lot_id) <> current_date + 5
+     OR (SELECT inventory_location_id FROM public.product_lots WHERE id = v_transfer.product_lot_id) <> current_setting('test.location_id')::uuid
+     OR (SELECT count(*) FROM public.inventory_movements
+       WHERE reference_type = 'prepared_ingredient_direct_preparation'
+         AND reference_id = v_transfer.id AND movement_type = 'entry' AND quantity = 0.2750) <> 1 THEN
+    RAISE EXCEPTION 'Direct cheddar grating did not reconcile source, output, waste, expiry, destination, and traceability.';
+  END IF;
+END;
+$direct_raw_cheddar_grating$;
+
 ROLLBACK;

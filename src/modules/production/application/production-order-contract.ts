@@ -105,13 +105,17 @@ export function getIntermediateProductStockStatus(
   requiredQuantity: number,
   consumedQuantity: number,
   lots: readonly { quantity: number; remaining_value: number | null }[],
+  reservedQuantity = 0,
 ) {
   const roundQuantity = (quantity: number) => Math.round(quantity * 10_000) / 10_000;
   const physicalQuantity = roundQuantity(lots.reduce((total, lot) => total + lot.quantity, 0));
-  const valuedQuantity = roundQuantity(lots.reduce(
+  const availableValuedQuantity = roundQuantity(lots.reduce(
     (total, lot) => total + (lot.remaining_value === null ? 0 : lot.quantity),
     0,
   ));
+  const valuedQuantity = roundQuantity(
+    availableValuedQuantity + Math.max(reservedQuantity, 0),
+  );
   const pendingResult = getPendingIngredientStockStatus(
     requiredQuantity,
     consumedQuantity,
@@ -127,7 +131,7 @@ export function getIntermediateProductStockStatus(
     ...pending,
     physicalQuantity,
     valuedQuantity,
-    unvaluedQuantity: roundQuantity(physicalQuantity - valuedQuantity),
+    unvaluedQuantity: roundQuantity(physicalQuantity - availableValuedQuantity),
   };
 }
 

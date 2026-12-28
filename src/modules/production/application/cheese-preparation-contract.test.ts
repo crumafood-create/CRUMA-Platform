@@ -81,7 +81,7 @@ describe('cheese preparation contracts', () => {
 
   it('builds a grating request with separately measured waste', () => {
     const form = new FormData();
-    form.set('trim_lot_id', ids.sourceLot);
+    form.set('source_lot_selection', `trim:${ids.sourceLot}`);
     form.set('grated_material_id', ids.grated);
     form.set('source_quantity_kg', '0.245');
     form.set('grated_weight_kg', '0.237');
@@ -89,6 +89,8 @@ describe('cheese preparation contracts', () => {
     form.set('idempotency_key', ids.key);
     form.set('reason', 'Rallado medido');
     expect(buildCheeseGratingRequest(form)).toMatchObject({
+      sourceType: 'trim',
+      sourceLotId: ids.sourceLot,
       gratedWeightKg: 0.237,
       sourceQuantityKg: 0.245,
       wasteWeightKg: 0.008,
@@ -97,7 +99,7 @@ describe('cheese preparation contracts', () => {
 
   it('rejects grating outputs that exceed the weighed trim input', () => {
     const form = new FormData();
-    form.set('trim_lot_id', ids.sourceLot);
+    form.set('source_lot_selection', `trim:${ids.sourceLot}`);
     form.set('grated_material_id', ids.grated);
     form.set('source_quantity_kg', '0.245');
     form.set('grated_weight_kg', '0.238');
@@ -109,7 +111,7 @@ describe('cheese preparation contracts', () => {
 
   it('sums grating weights in exact 0.0001 kg units', () => {
     const form = new FormData();
-    form.set('trim_lot_id', ids.sourceLot);
+    form.set('source_lot_selection', `trim:${ids.sourceLot}`);
     form.set('grated_material_id', ids.grated);
     form.set('source_quantity_kg', '0.3');
     form.set('grated_weight_kg', '0.1');
@@ -121,6 +123,31 @@ describe('cheese preparation contracts', () => {
       gratedWeightKg: 0.1,
       wasteWeightKg: 0.2,
     });
+  });
+
+  it('builds a direct cheddar-grating request from a raw-material lot', () => {
+    const form = new FormData();
+    form.set('source_lot_selection', `raw_cheddar:${ids.sourceLot}`);
+    form.set('grated_material_id', ids.grated);
+    form.set('source_quantity_kg', '0.28');
+    form.set('grated_weight_kg', '0.275');
+    form.set('waste_weight_kg', '0.005');
+    form.set('idempotency_key', ids.key);
+    form.set('reason', 'Rallado directo de cheddar');
+
+    expect(buildCheeseGratingRequest(form)).toMatchObject({
+      sourceType: 'raw_cheddar',
+      sourceLotId: ids.sourceLot,
+      sourceQuantityKg: 0.28,
+      gratedWeightKg: 0.275,
+      wasteWeightKg: 0.005,
+    });
+  });
+
+  it('rejects an unsupported cheese grating source type', () => {
+    const form = new FormData();
+    form.set('source_lot_selection', `other:${ids.sourceLot}`);
+    expect(() => buildCheeseGratingRequest(form)).toThrow('origen válido');
   });
 
   it('builds a ham grating request with measured waste', () => {

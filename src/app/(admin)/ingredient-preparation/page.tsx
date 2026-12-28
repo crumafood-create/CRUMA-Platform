@@ -4,6 +4,7 @@ import { createTypedClient } from '@/infrastructure/integrations/supabase/server
 import { Button } from '@/shared/ui/primitives/button';
 import { Card, CardContent } from '@/shared/ui/primitives/card';
 
+import { CheeseGratingSourceFields } from './cheese-grating-source-fields';
 import {
   recordCheeseCutAction,
   recordCheeseGratingAction,
@@ -41,6 +42,7 @@ interface Lot {
   unit_cost: number;
   expiration_date: string | null;
   inventory_location_id: string | null;
+  storage_condition?: string | null;
   status?: string;
 }
 
@@ -182,7 +184,7 @@ export default async function CheesePreparationPage({
       .select('id, name, internal_code, unit_of_measure_id, required_storage_condition, default_storage_use, default_inventory_location_id, units_of_measure(code, name)')
       .eq('is_active', true).is('deleted_at', null).order('name'),
     supabase.from('raw_material_lots')
-      .select('id, raw_material_id, lot_number, quantity, unit_cost, expiration_date, inventory_location_id')
+      .select('id, raw_material_id, lot_number, quantity, unit_cost, expiration_date, inventory_location_id, storage_condition')
       .eq('status', 'available').gt('quantity', 0).order('expiration_date', { ascending: true, nullsFirst: false }),
     supabase.from('inventory_locations')
       .select('id, name, location_use, storage_condition')
@@ -308,6 +310,28 @@ export default async function CheesePreparationPage({
     if (right.expiration_date === null) return -1;
     return left.expiration_date.localeCompare(right.expiration_date) || left.quantity - right.quantity;
   });
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+  const rawCheddarLots = lots.filter((lot) => {
+    const material = materialById.get(lot.raw_material_id);
+    const location = lot.inventory_location_id ? locationById.get(lot.inventory_location_id) : null;
+    return material?.internal_code === 'MP-QSO-CHED-FUER'
+      && isMassUnit(material)
+      && lot.storage_condition === 'refrigerated'
+      && lot.expiration_date !== null
+      && lot.expiration_date >= today
+      && location?.location_use === 'raw_material'
+      && location.storage_condition === 'refrigerated';
+  });
+  const cheeseGratingSources = [
+    ...trimLots.map((lot) => ({ ...lot, sourceType: 'trim' as const })),
+    ...rawCheddarLots.map((lot) => ({ ...lot, sourceType: 'raw_cheddar' as const })),
+  ].sort((left, right) => {
+    if (left.expiration_date === null) return right.expiration_date === null ? 0 : 1;
+    if (right.expiration_date === null) return -1;
+    return left.expiration_date.localeCompare(right.expiration_date) || left.quantity - right.quantity;
+  });
   return (
     <main className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -407,23 +431,28 @@ export default async function CheesePreparationPage({
 
         <Card>
           <CardContent className="space-y-4 p-6">
-            <h2 className="text-xl font-bold">Rallado de recorte</h2>
-            <p className="text-sm text-brand-gray-75">Consume un lote de recorte intermedio y registra el peso rallado y la merma por separado. El queso rallado conserva la caducidad del recorte.</p>
+            <h2 className="text-xl font-bold">Rallado de queso</h2>
+            <p className="text-sm text-brand-gray-75">Ralla recorte intermedio o cheddar refrigerado de materia prima. Registra el peso obtenido y la merma medida; el recorte conserva su caducidad y el cheddar rallado vence a los siete días o al caducar el cheddar, lo que ocurra primero.</p>
             <form action={recordCheeseGratingAction} className="grid gap-4 md:grid-cols-2">
               <input type="hidden" name="idempotency_key" value={crypto.randomUUID()} />
-              <label className="block space-y-1 text-sm font-medium md:col-span-2">Lote de recorte de queso · kg
-                <select name="trim_lot_id" required className="w-full rounded border p-3">
-                  <option value="">Seleccionar recorte disponible</option>
-                  {trimLots.map((lot) => <option key={lot.id} value={lot.id}>{materialById.get(lot.raw_material_id)?.name} · {lot.lot_number} · {Number(lot.quantity).toFixed(4)} kg · caduca {lot.expiration_date ?? 'sin fecha'} · ${Number(lot.unit_cost).toFixed(4)}/kg</option>)}
-                </select>
-              </label>
+              <CheeseGratingSourceFields
+                preparationDate={today}
+                sources={cheeseGratingSources.map((lot) => ({
+                  id: lot.id,
+                  sourceType: lot.sourceType,
+                  lotNumber: lot.lot_number,
+                  quantity: Number(lot.quantity),
+                  expirationDate: lot.expiration_date,
+                  unitCost: Number(lot.unit_cost),
+                }))}
+              />
               <label className="block space-y-1 text-sm font-medium">Existencia de salida · queso rallado en kg
                 <select name="grated_material_id" required className="w-full rounded border p-3">
                   <option value="">Seleccionar producto intermedio de queso rallado</option>
                   {materialOptions(availableMaterials, locationById, (material) => isMassUnit(material) && normalized(material.name).includes('queso') && normalized(material.name).includes('rallado'))}
                 </select>
               </label>
-              <label className="block space-y-1 text-sm font-medium">Peso de recorte retirado (kg)
+              <label className="block space-y-1 text-sm font-medium">Peso de origen retirado (kg)
                 <input name="source_quantity_kg" type="number" min="0.0001" step="0.0001" required className="w-full rounded border p-3" />
               </label>
               <label className="block space-y-1 text-sm font-medium">Peso obtenido de queso rallado (kg)
@@ -435,7 +464,7 @@ export default async function CheesePreparationPage({
               <label className="block space-y-1 text-sm font-medium">Motivo / referencia de preparación
                 <textarea name="reason" required maxLength={500} rows={2} className="w-full rounded border p-3" />
               </label>
-              <Button type="submit" className="md:col-span-2 justify-self-start">Registrar rallado de recorte</Button>
+              <Button type="submit" className="md:col-span-2 justify-self-start">Registrar rallado de queso</Button>
             </form>
           </CardContent>
         </Card>
@@ -496,7 +525,7 @@ export default async function CheesePreparationPage({
           <div className="space-y-3">
             {operations.map((operation) => (
               <article key={operation.id} className="space-y-2 rounded-xl border bg-white p-4 text-sm">
-                <h3 className="font-bold">{operation.operation_type === 'cut' ? `Corte ${operation.stick_presentation === 'party' ? 'Party' : 'tradicional'}` : (materialById.get(traceLotById.get(operation.source_lot_id)?.raw_material_id ?? '')?.internal_code === 'MP-JAMON' ? 'Rallado de jamón' : 'Rallado de recorte')} · {new Date(operation.created_at).toLocaleString('es-MX')}</h3>
+                <h3 className="font-bold">{operation.operation_type === 'cut' ? `Corte ${operation.stick_presentation === 'party' ? 'Party' : 'tradicional'}` : (materialById.get(traceLotById.get(operation.source_lot_id)?.raw_material_id ?? '')?.internal_code === 'MP-JAMON' ? 'Rallado de jamón' : materialById.get(traceLotById.get(operation.source_lot_id)?.raw_material_id ?? '')?.internal_code === 'MP-QSO-CHED-FUER' ? 'Rallado directo de queso' : 'Rallado de recorte')} · {new Date(operation.created_at).toLocaleString('es-MX')}</h3>
                 <p>Origen: {traceLotById.get(operation.source_lot_id)?.lot_number ?? operation.source_lot_id} · {Number(operation.source_quantity).toFixed(4)} kg · costo asignado ${Number(operation.source_cost).toFixed(4)}</p>
                 <p>Salida: {traceLotById.get(operation.output_lot_id ?? '')?.lot_number ?? 'sin lote'} · {operation.piece_count ? `${operation.piece_count} piezas, ${Number(operation.output_weight_kg).toFixed(4)} kg` : `${Number(operation.output_weight_kg).toFixed(4)} kg`} · costo ${Number(operation.output_cost).toFixed(4)} · {directTransferByRawLotId.has(operation.output_lot_id ?? '') ? preparedProductStatus(directProductLotById.get(directTransferByRawLotId.get(operation.output_lot_id ?? '')!.product_lot_id), locationById) : lotStatusLabel(traceLotById.get(operation.output_lot_id ?? '')?.status)}</p>
                 {operation.secondary_lot_id ? <p>Recorte: {traceLotById.get(operation.secondary_lot_id)?.lot_number ?? operation.secondary_lot_id} · {Number(operation.secondary_quantity).toFixed(4)} kg · costo ${Number(operation.secondary_cost).toFixed(4)}</p> : null}

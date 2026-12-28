@@ -1089,3 +1089,27 @@ CI #4484 passed build, Storybook, expired-lot atomicity, and the shared 550 g co
 ### Condición aprobada persistida para devoluciones de relleno
 
 La ubicación física puede reclasificarse después de que un lote se agote, así que su clasificación actual no basta como evidencia histórica. La migración `20261231030000_persist_product_lot_approved_storage_condition.sql` añade una condición aprobada nullable: los lotes nuevos la capturan desde su destino clasificado al insertarse, y la liberación de preparaciones la guarda desde la decisión explícita de Calidad. Las transiciones operativas de ubicación no reescriben esa evidencia; solo una asignación explícita para lotes sin evidencia se valida contra su destino. Los registros existentes quedan NULL, sin backfill ni inferencias; una devolución a un lote sin evidencia o cuya ubicación ya no coincida se rechaza bajo bloqueo, conservando saldo, valor, movimiento y disposición. La regresión cambia a seco una ubicación de uso preparado después de agotar el lote refrigerado y comprueba el rechazo atómico.
+
+### Manual evidence PR #141: direct cheddar and ham grating
+
+- Development walkthrough on 2026-12-27: refrigerated cheddar lot `DSDASDASD1228` and ham lot `SDASDASDAS1228`, each 0.2800 kg at $20.0000/kg, were grated. Each produced 0.2750 kg available in intermediate inventory at $5.5000 and 0.0050 kg measured waste at $0.1000; both output lots expire 2027-01-03 in Refrigeración de semielaborados.
+- Each input reconciles: $5.6000 = $5.5000 output + $0.1000 waste. The preparation history showed the source lot, assigned cost, output lot, expiration, location, measured waste, and reference `PRUEBA SIMULADA PR #141; insumo a $20/kg`.
+- This verifies using refrigerated raw cheddar as a grating source, alongside the recorte flow, and the calculated expiration display. It does not yet verify the shared 550 g batch, both orders, surplus return, or the final $11 reconciliation; those steps remain pending.
+
+### PR #141 manual walkthrough blocker: stale measured-withdrawal RPC
+
+- Starting the 550 g filling batch failed before reservation commit with `Confirma el retiro físico del producto preparado antes de marcarlo como retirado.` The error is emitted by the reservation guard because the development database RPC inserts a prepared-product reservation with the historical default `withdrawn`, rather than the required initial `reserved` state.
+- Prepared successor migration `20261231060000_restore_reserved_measured_start_rpc.sql` to restore the start RPC from the approved source definition, which explicitly inserts `withdrawal_status = reserved`. Existing SQL regression `production_order_lifecycle.sql` asserts the reserved state and subsequent physical-confirmation flow. No remote migration has been applied; manual walkthrough is blocked until this successor is applied in development.
+
+### PR #141 manual walkthrough: measured withdrawal RPC restored in development
+
+- Supabase CLI linked to development project `poglpqvmbrfcvtuspvtx`. The dry-run listed only `20261231060000_restore_reserved_measured_start_rpc.sql`; `db push --linked --include-all` completed successfully and `migration list --linked` confirmed local and remote version `20261231060000` match.
+- The first push attempt rejected a top-level `BEGIN`; the migration was corrected to rely on the CLI transaction, re-dry-run, then applied. No migration versions were manually repaired or marked applied.
+- The measured withdrawals and 550 g batch completion are recorded. The remaining manual walkthrough is Quality release and the two-order return/waste reconciliation; PR #141 remains draft and unmerged.
+
+### PR #141 manual evidence: reserved-value correction
+
+- Development showed each grated lot transferred $5.5000 at $20/kg, but the reservation trigger assigned $2.7500 to each full-lot withdrawal and left $2.7500 on each depleted lot. The denominator counted the new reservation twice because physical quantity is not reduced until withdrawal confirmation.
+- Applied `20270104000000_allocate_reserved_intermediate_value_from_unreserved_quantity.sql`. The existing SQL lifecycle regression covers the shared batch, FEFO reservations, two orders, surplus return/waste, and the $11.0000 reconciliation.
+- Repaired order `OP-0A2768366F314143B0AF2C9EC5599FC9` under guarded, atomic checks against both source operations and transfers. Cost history version 1 remains $5.5000; version 2 records $11.0000 total and $20.0000/kg. Both depleted lots now have zero residual value; the correction reason is stored in `production_cost_settlement_operations`.
+- The 550 g batch is still pending Quality. The shared two-order return/waste walkthrough remains to be completed; PR #141 remains draft and unmerged.

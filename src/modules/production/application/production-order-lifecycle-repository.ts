@@ -4,6 +4,8 @@ import type {
 
 import type {
   ProductionOrderCreationRequest,
+  ProductionOrderMeasuredStartRequest,
+  ProductionOrderPhysicalWithdrawalRequest,
   ProductionOrderMassStartRequest,
   ProductionOrderTransitionRequest,
 } from './production-order-lifecycle-contract';
@@ -91,6 +93,44 @@ export async function startProductionOrderWithMassLotReservations(
     throw new Error('El inicio no devolvió una orden de producción.');
   }
 
+  return data;
+}
+
+export async function startProductionOrderWithMeasuredProductWithdrawals(
+  supabase: TypedSupabaseClient,
+  request: ProductionOrderMeasuredStartRequest,
+): Promise<string> {
+  const { data, error } = await supabase.rpc(
+    'start_production_order_with_measured_product_withdrawals',
+    {
+      p_production_order_id: request.productionOrderId,
+      p_product_withdrawals: request.productWithdrawals.map((withdrawal) => ({
+        productId: withdrawal.productId,
+        quantity: withdrawal.quantity,
+      })),
+      p_idempotency_key: request.idempotencyKey,
+    },
+  );
+
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('El inicio no devolvió una orden de producción.');
+  return data;
+}
+
+export async function confirmProductionOrderProductLotWithdrawals(
+  supabase: TypedSupabaseClient,
+  request: ProductionOrderPhysicalWithdrawalRequest,
+): Promise<string> {
+  const { data, error } = await supabase.rpc(
+    'confirm_production_order_product_lot_withdrawals',
+    {
+      p_production_order_id: request.productionOrderId,
+      p_reservation_ids: [...request.reservationIds],
+      p_idempotency_key: request.idempotencyKey,
+    },
+  );
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('No se confirmó el retiro físico de los lotes.');
   return data;
 }
 

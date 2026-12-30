@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { createTypedClient } from '@/infrastructure/integrations/supabase/server';
 import { requireRows } from '@/modules/core/application/critical-read';
 import { getProductionPriority } from '@/modules/production/application/production-priority';
+import { formatProductionOutputUnitLabel } from '@/modules/production/application/production-output-unit-label';
 import { Button } from '@/shared/ui/primitives/button';
 import { Card, CardContent } from '@/shared/ui/primitives/card';
 
@@ -22,7 +23,7 @@ export default async function ProductionOrdersPage({
   const supabase = await createTypedClient();
   const [ordersResult, recipesResult, forecastsResult, pendingSurplusesResult, massOutputsResult] = await Promise.all([
     supabase.from('production_orders').select('id, production_number, recipe_id, planned_quantity, produced_quantity, production_status, planned_start_at, created_at').order('created_at', { ascending: false }),
-    supabase.from('recipes').select('id, name').order('name'),
+    supabase.from('recipes').select('id, name, unit_of_measure_id').order('name'),
     supabase.from('demand_forecasts').select('product_id, suggested_production').gt('suggested_production', 0).order('suggested_production', { ascending: false }).limit(5),
     supabase.from('production_order_product_lot_reservations').select('id, production_order_id, product_lot_id, surplus_quantity').not('surplus_quantity', 'is', null).gt('surplus_quantity', 0).is('surplus_disposition', null).order('created_at', { ascending: true }),
     supabase.from('production_outputs').select('production_order_id, mass_quantity_produced').not('mass_quantity_produced', 'is', null),
@@ -32,11 +33,27 @@ export default async function ProductionOrdersPage({
   const forecasts = requireRows(forecastsResult, 'producción sugerida');
   const pendingSurpluses = requireRows(pendingSurplusesResult, 'sobrantes de masa pendientes');
   const massOutputs = requireRows(massOutputsResult, 'salidas de masa');
+  const recipeUnitIds = Array.from(new Set(
+    recipes.flatMap((recipe) => recipe.unit_of_measure_id ? [recipe.unit_of_measure_id] : []),
+  ));
+  const recipeUnits = recipeUnitIds.length
+    ? requireRows(
+      await supabase.from('units_of_measure').select('id, code, name').in('id', recipeUnitIds),
+      'unidades de salida',
+    )
+    : [];
   const massOutputByOrder = new Map(massOutputs.map((output) => [
     output.production_order_id,
     Number(output.mass_quantity_produced),
   ]));
   const recipeMap = new Map(recipes.map((recipe) => [recipe.id, recipe.name]));
+  const unitMap = new Map(recipeUnits.map((unit) => [unit.id, unit]));
+  const recipeUnitLabelMap = new Map(recipes.map((recipe) => [
+    recipe.id,
+    formatProductionOutputUnitLabel(
+      recipe.unit_of_measure_id ? unitMap.get(recipe.unit_of_measure_id) : null,
+    ),
+  ]));
   const prioritized = orders.map((order) => ({
     order,
     priority: getProductionPriority({
@@ -115,7 +132,7 @@ export default async function ProductionOrdersPage({
                   <p className="mt-2 text-xs text-brand-gray-50">
                     {massOutputByOrder.has(order.id)
                       ? `${massOutputByOrder.get(order.id)?.toFixed(4)} kg reales`
-                      : `${order.produced_quantity ?? 0} de ${order.planned_quantity} piezas`}
+                      : `${order.produced_quantity ?? 0} de ${order.planned_quantity} ${recipeUnitLabelMap.get(order.recipe_id)}`}
                   </p>
                 </div>
                 <div className="flex items-center justify-between border-t border-brand-gray-25 pt-4 text-sm">

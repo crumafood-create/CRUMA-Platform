@@ -7,6 +7,7 @@ import type { TypedSupabaseClient } from '@/infrastructure/integrations/supabase
 import { requireTypedAuthorizedAction } from '@/modules/identity/guards/action.guard';
 import { PERMISSIONS } from '@/modules/identity/permissions/permissions.constants';
 import {
+  buildMeasuredIntermediateOutputCompletionRequest,
   buildProductionMassLotSurplusRequest,
   buildProductionOutputCompletionRequest,
 } from '@/modules/production/application/production-output-completion-contract';
@@ -14,23 +15,27 @@ import {
   completeProductionOutputToQuarantine,
   completeProductionOutputWithMassLotYield,
   completeProductionOrderWithMassOutput,
+  completeProductionOrderWithMeasuredIntermediateOutput,
 } from '@/modules/production/application/production-output-completion-repository';
 import {
-  buildProductionOrderMassStartRequest,
+  buildProductionOrderMeasuredStartRequest,
+  buildProductionOrderPhysicalWithdrawalRequest,
   buildProductionOrderCreationRequest,
   buildProductionOrderTransitionRequest,
 } from '@/modules/production/application/production-order-lifecycle-contract';
 import {
   createProductionOrderDraft,
+  confirmProductionOrderProductLotWithdrawals,
   disposeProductionMassSurplusAsWaste,
   startProductionOrderWithMassSurplusReuse,
-  startProductionOrderWithMassLotReservations,
+  startProductionOrderWithMeasuredProductWithdrawals,
   transitionProductionOrderLifecycle,
 } from '@/modules/production/application/production-order-lifecycle-repository';
 import {
   calculateRequiredQuantity,
   sumAvailableStock,
 } from '@/modules/production/application/production-order-contract';
+import { isIntermediateProductionOutput } from '@/modules/production/application/intermediate-production-output';
 
 /**
  * Valida que hay suficiente stock para los ingredientes de una receta
@@ -246,23 +251,21 @@ export async function startProductionOrder(
       });
 
     if (hasMassIngredient) {
-      const reservations = [...formData.entries()]
+      const productWithdrawals = [...formData.entries()]
         .flatMap(([name, value]) => {
-          const prefix = 'mass_lot_';
-          if (!name.startsWith(prefix) || typeof value !== 'string') return [];
-          if (!value.trim()) return [];
-
-          return [{
-            productLotId: name.slice(prefix.length),
-            quantity: Number(value),
-          }];
+          const prefix = 'product_withdrawal_';
+          return name.startsWith(prefix)
+            ? [{
+                productId: name.slice(prefix.length),
+                quantity: typeof value === 'string' ? Number(value) : Number.NaN,
+              }]
+            : [];
         });
-
-      transitionedOrderId = await startProductionOrderWithMassLotReservations(
+      transitionedOrderId = await startProductionOrderWithMeasuredProductWithdrawals(
         supabase,
-        buildProductionOrderMassStartRequest({
+        buildProductionOrderMeasuredStartRequest({
           productionOrderId: orderId,
-          lotReservations: reservations,
+          productWithdrawals,
           idempotencyKey: request.idempotencyKey,
         }),
       );
@@ -292,6 +295,28 @@ export async function startProductionOrder(
   revalidatePath(
     `/production-orders/${transitionedOrderId}`,
   );
+}
+
+export async function confirmProductionOrderProductLotWithdrawalsAction(
+  orderId: string,
+  formData: FormData,
+): Promise<void> {
+  const { supabase } = await requireTypedAuthorizedAction(PERMISSIONS.PRODUCTION_ORDER_START);
+  const reservationIds = [...formData.entries()].flatMap(([name, value]) =>
+    name === 'physical_withdrawal_reservation_id' && typeof value === 'string'
+      ? [value]
+      : [],
+  );
+  await confirmProductionOrderProductLotWithdrawals(
+    supabase,
+    buildProductionOrderPhysicalWithdrawalRequest({
+      productionOrderId: orderId,
+      reservationIds,
+      idempotencyKey: formData.get('idempotency_key'),
+    }),
+  );
+  revalidatePath(`/production-orders/${orderId}`);
+  revalidatePath('/production-orders');
 }
 
 /**
@@ -393,15 +418,64 @@ export async function completeProductionOrder(
   if (outputRecipeError || !outputRecipe) {
     throw new Error('No fue posible identificar el producto de la receta.');
   }
-  const { count: intermediateUseCount, error: intermediateUseError } = await supabase
-    .from('recipe_items')
-    .select('id', { count: 'exact', head: true })
-    .eq('product_id', outputRecipe.product_id);
+  const [
+    { count: intermediateUseCount, error: intermediateUseError },
+    { data: outputProduct, error: outputProductError },
+  ] = await Promise.all([
+    supabase
+      .from('recipe_items')
+      .select('id', { count: 'exact', head: true })
+      .eq('product_id', outputRecipe.product_id),
+    supabase
+      .from('products')
+      .select('family_id, unit_of_measure_id')
+      .eq('id', outputRecipe.product_id)
+      .single(),
+  ]);
   if (intermediateUseError) {
     throw new Error('No fue posible identificar si la salida es una masa intermedia.');
   }
+  if (outputProductError || !outputProduct) {
+    throw new Error('No fue posible identificar la clasificación del producto de salida.');
+  }
+  const [
+    { data: outputFamily, error: outputFamilyError },
+    { data: outputUnit, error: outputUnitError },
+  ] = await Promise.all([
+    outputProduct.family_id
+      ? supabase.from('product_families').select('slug').eq('id', outputProduct.family_id).eq('is_active', true).is('deleted_at', null).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    outputProduct.unit_of_measure_id
+      ? supabase.from('units_of_measure').select('code').eq('id', outputProduct.unit_of_measure_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (outputFamilyError || outputUnitError) {
+    throw new Error('No fue posible consultar la familia o unidad del producto de salida.');
+  }
+  const isIntermediateOutput = isIntermediateProductionOutput({
+    usedByAnotherRecipe: (intermediateUseCount ?? 0) > 0,
+    productFamilySlug: outputFamily?.slug ?? null,
+    unitCode: outputUnit?.code ?? null,
+  });
 
-  if (usesIntermediateProduct) {
+  if (isIntermediateOutput && usesIntermediateProduct) {
+    const lotSurpluses = [...formData.entries()]
+      .flatMap(([name, value]) => {
+        const prefix = 'mass_surplus_';
+        return name.startsWith(prefix)
+          ? [{ productLotId: name.slice(prefix.length), surplusQuantity: value }]
+          : [];
+      });
+    await completeProductionOrderWithMeasuredIntermediateOutput(
+      supabase,
+      buildMeasuredIntermediateOutputCompletionRequest({
+        productionOrderId: orderId,
+        actualMassQuantity: Number(formData.get('actual_mass_quantity')),
+        lotSurpluses,
+        idempotencyKey: String(formData.get('idempotency_key') ?? ''),
+      }),
+    );
+  } else if (usesIntermediateProduct) {
     const lotSurpluses = [...formData.entries()]
       .flatMap(([name, value]) => {
         const prefix = 'mass_surplus_';
@@ -422,7 +496,7 @@ export async function completeProductionOrder(
       supabase,
       request,
     );
-  } else if ((intermediateUseCount ?? 0) > 0) {
+  } else if (isIntermediateOutput) {
     await completeProductionOrderWithMassOutput(supabase, {
       productionOrderId: orderId,
       actualMassQuantity: Number(formData.get('actual_mass_quantity')),
@@ -458,4 +532,110 @@ export async function disposeMassSurplusAsWaste(
     reason,
   );
   revalidatePath('/production-orders');
+}
+
+export async function returnIntermediateSurplusToSourceLot(
+  reservationId: string,
+  formData: FormData,
+): Promise<void> {
+  const { supabase } = await requireTypedAuthorizedAction(
+    PERMISSIONS.PRODUCTION_ORDER_COMPLETE,
+  );
+  const evidence = formData.get('conservation_evidence');
+  if (typeof evidence !== 'string' || !evidence.trim()) {
+    throw new Error('Registra evidencia positiva de conservación para devolver el sobrante.');
+  }
+  const { error } = await supabase.rpc(
+    'return_production_intermediate_surplus_to_source_lot',
+    { p_reservation_id: reservationId, p_conservation_evidence: evidence.trim() },
+  );
+  if (error) throw new Error(error.message);
+  revalidatePath('/production-orders');
+  revalidatePath('/qa');
+}
+
+export async function recordIntermediateSurplusUnresolved(
+  reservationId: string,
+  formData: FormData,
+): Promise<void> {
+  const { supabase } = await requireTypedAuthorizedAction(
+    PERMISSIONS.PRODUCTION_ORDER_COMPLETE,
+  );
+  const reason = formData.get('reason');
+  if (typeof reason !== 'string' || !reason.trim()) {
+    throw new Error('Registra el motivo de la diferencia pendiente.');
+  }
+  const { error } = await supabase.rpc(
+    'record_production_intermediate_surplus_unresolved',
+    { p_reservation_id: reservationId, p_reason: reason.trim() },
+  );
+  if (error) throw new Error(error.message);
+  revalidatePath('/production-orders');
+  revalidatePath('/qa');
+}
+
+export async function approveIntermediateOverconsumption(
+  productionOrderItemId: string,
+  formData: FormData,
+): Promise<void> {
+  const { supabase } = await requireTypedAuthorizedAction(
+    PERMISSIONS.PRODUCTION_ORDER_COMPLETE,
+  );
+  const reason = formData.get('reason');
+  const idempotencyKey = formData.get('idempotency_key');
+  if (typeof reason !== 'string' || !reason.trim()) {
+    throw new Error('El Jefe de Producción debe documentar el motivo de la aprobación.');
+  }
+  if (typeof idempotencyKey !== 'string' || !idempotencyKey.trim()) {
+    throw new Error('La clave de la revisión no es válida.');
+  }
+  const { error } = await supabase.rpc(
+    'approve_production_intermediate_overconsumption',
+    {
+      p_production_order_item_id: productionOrderItemId,
+      p_reason: reason.trim(),
+      p_idempotency_key: idempotencyKey,
+    },
+  );
+  if (error) throw new Error(error.message);
+  revalidatePath('/production-orders');
+  revalidatePath('/qa');
+}
+
+export async function correctApprovedIntermediateOverconsumptionAsReturnedSurplus(
+  productionOrderItemId: string,
+  formData: FormData,
+): Promise<void> {
+  const { supabase } = await requireTypedAuthorizedAction(
+    PERMISSIONS.PRODUCTION_ORDER_COMPLETE,
+  );
+  const reservationId = formData.get('reservation_id');
+  const correctionReason = formData.get('correction_reason');
+  const conservationEvidence = formData.get('conservation_evidence');
+  const idempotencyKey = formData.get('idempotency_key');
+  if (typeof reservationId !== 'string' || !reservationId.trim()) {
+    throw new Error('Selecciona el lote al que se devolverán los 20 g.');
+  }
+  if (typeof correctionReason !== 'string' || !correctionReason.trim()) {
+    throw new Error('Describe por qué se corrige el consumo registrado.');
+  }
+  if (typeof conservationEvidence !== 'string' || !conservationEvidence.trim()) {
+    throw new Error('Registra evidencia positiva de que el sobrante se conservó correctamente.');
+  }
+  if (typeof idempotencyKey !== 'string' || !idempotencyKey.trim()) {
+    throw new Error('La clave de corrección no es válida.');
+  }
+  const { error } = await supabase.rpc(
+    'correct_approved_production_intermediate_overconsumption_as_ret',
+    {
+      p_production_order_item_id: productionOrderItemId,
+      p_reservation_id: reservationId,
+      p_correction_reason: correctionReason.trim(),
+      p_conservation_evidence: conservationEvidence.trim(),
+      p_idempotency_key: idempotencyKey,
+    },
+  );
+  if (error) throw new Error(error.message);
+  revalidatePath('/production-orders');
+  revalidatePath('/qa');
 }

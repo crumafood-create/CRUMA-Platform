@@ -32,6 +32,7 @@ describe('contrato tipado de producción móvil', () => {
       ...canonicalOrder,
       produced_quantity: 0,
       recipe_name: 'Masa clásica',
+      recipe_unit: null,
     });
   });
 
@@ -59,6 +60,7 @@ describe('contrato tipado de producción móvil', () => {
       ...canonicalOrder,
       produced_quantity: 0,
       recipe_name: 'Masa clásica',
+      recipe_unit: null,
       total_items: 3,
       completed_items: 2,
     });

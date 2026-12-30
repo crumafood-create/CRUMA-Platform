@@ -44,7 +44,7 @@ export function RecipeItemForm({
       </div>
 
       <div>
-        <label className="mb-2 block font-medium">Producto intermedio (variedad de masa)</label>
+        <label className="mb-2 block font-medium">Producto intermedio (masa o ingrediente preparado)</label>
         <select name="product_id" className="w-full rounded border p-3" defaultValue={initialValues?.product_id ?? ''}>
           <option value="">Seleccionar producto intermedio</option>
           {intermediateProducts.map((product) => (
@@ -54,7 +54,7 @@ export function RecipeItemForm({
           ))}
         </select>
         <p className="mt-1 text-sm text-gray-500">
-          Elige materia prima o producto intermedio, no ambos. Cada receta final admite una variedad de masa.
+          Elige materia prima o producto intermedio, no ambos. Cada receta admite una variedad de masa y puede incluir ingredientes preparados.
         </p>
       </div>
 

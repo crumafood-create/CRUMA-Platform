@@ -10,12 +10,14 @@ export interface CheeseCutRequest {
   stickWeightKg: number;
   trimWeightKg: number;
   wasteWeightKg: number;
+  expirationDate: string;
   idempotencyKey: string;
   reason: string;
 }
 
 export interface CheeseGratingRequest {
-  trimLotId: string;
+  sourceType: 'trim' | 'raw_cheddar';
+  sourceLotId: string;
   gratedMaterialId: string;
   sourceQuantityKg: number;
   gratedWeightKg: number;
@@ -30,6 +32,7 @@ export interface HamGratingRequest {
   sourceQuantityKg: number;
   gratedWeightKg: number;
   wasteWeightKg: number;
+  expirationDate: string;
   idempotencyKey: string;
   reason: string;
 }
@@ -61,9 +64,22 @@ function decimal(form: FormData, field: string, allowZero = false): number {
 }
 
 function uuid(form: FormData, field: string): string {
-  const value = text(form, field);
+  return uuidValue(text(form, field), field);
+}
+
+function uuidValue(value: string, field: string): string {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
     throw new Error(`El campo ${field} no es válido.`);
+  }
+  return value;
+}
+
+function expirationDate(form: FormData, field: string): string {
+  const value = text(form, field);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)
+    || Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))
+    || new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) !== value) {
+    throw new Error('Captura una fecha de caducidad válida.');
   }
   return value;
 }
@@ -83,6 +99,7 @@ export function buildCheeseCutRequest(form: FormData): CheeseCutRequest {
     stickWeightKg: decimal(form, 'stick_weight_kg'),
     trimWeightKg: decimal(form, 'trim_weight_kg', true),
     wasteWeightKg: decimal(form, 'waste_weight_kg', true),
+    expirationDate: expirationDate(form, 'expiration_date'),
     idempotencyKey: uuid(form, 'idempotency_key'),
     reason: text(form, 'reason'),
   };
@@ -102,8 +119,14 @@ export function buildCheeseCutRequest(form: FormData): CheeseCutRequest {
 }
 
 export function buildCheeseGratingRequest(form: FormData): CheeseGratingRequest {
+  const sourceSelection = text(form, 'source_lot_selection');
+  const [sourceType, sourceLotValue, ...extraParts] = sourceSelection.split(':');
+  if ((sourceType !== 'trim' && sourceType !== 'raw_cheddar') || !sourceLotValue || extraParts.length > 0) {
+    throw new Error('Selecciona un origen válido para el rallado de queso.');
+  }
   const request: CheeseGratingRequest = {
-    trimLotId: uuid(form, 'trim_lot_id'),
+    sourceType,
+    sourceLotId: uuidValue(sourceLotValue, 'source_lot_id'),
     gratedMaterialId: uuid(form, 'grated_material_id'),
     sourceQuantityKg: decimal(form, 'source_quantity_kg'),
     gratedWeightKg: decimal(form, 'grated_weight_kg'),
@@ -114,7 +137,7 @@ export function buildCheeseGratingRequest(form: FormData): CheeseGratingRequest 
   if (decimalUnits(form, 'grated_weight_kg')
     + decimalUnits(form, 'waste_weight_kg', true)
     > decimalUnits(form, 'source_quantity_kg')) {
-    throw new Error('El queso rallado y la merma exceden el peso de recorte de entrada.');
+    throw new Error('El queso rallado y la merma exceden el peso de entrada.');
   }
   return request;
 }
@@ -126,6 +149,7 @@ export function buildHamGratingRequest(form: FormData): HamGratingRequest {
     sourceQuantityKg: decimal(form, 'ham_source_quantity_kg'),
     gratedWeightKg: decimal(form, 'ham_grated_weight_kg'),
     wasteWeightKg: decimal(form, 'ham_waste_weight_kg', true),
+    expirationDate: expirationDate(form, 'ham_expiration_date'),
     idempotencyKey: uuid(form, 'ham_idempotency_key'),
     reason: text(form, 'ham_reason'),
   };

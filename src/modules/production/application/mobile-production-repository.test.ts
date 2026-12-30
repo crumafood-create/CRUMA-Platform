@@ -11,6 +11,7 @@ type TableName =
   | 'production_orders'
   | 'production_order_items'
   | 'recipes'
+  | 'units_of_measure'
   | 'raw_materials';
 
 type QueryResult = {
@@ -206,5 +207,26 @@ describe('repositorio tipado de producción móvil', () => {
     await expect(fetchMobileProductionOrders(client)).rejects.toThrow(
       'Recetas no disponibles.',
     );
+  });
+});
+
+describe('unidad de salida para tarjetas de produccion movil', () => {
+  it('carga el codigo y nombre de unidad configurados en la receta', async () => {
+    const { client } = clientWith({
+      production_orders: { data: [canonicalOrder], error: null },
+      recipes: {
+        data: [{ id: 'recipe-1', name: 'Relleno 50/50', unit_of_measure_id: 'unit-kg' }],
+        error: null,
+      },
+      units_of_measure: {
+        data: [{ id: 'unit-kg', code: 'kg', name: 'Kilogramos' }],
+        error: null,
+      },
+      production_order_items: { data: [], error: null },
+    });
+
+    const orders = await fetchMobileProductionOrders(client);
+
+    expect(orders[0]?.recipe_unit).toEqual({ code: 'kg', name: 'Kilogramos' });
   });
 });

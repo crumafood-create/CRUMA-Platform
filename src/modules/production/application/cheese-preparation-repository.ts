@@ -16,6 +16,7 @@ export async function recordCheeseCut(
       p_stick_weight_kg: number;
       p_trim_weight_kg: number;
       p_waste_weight_kg: number;
+      p_expiration_date: string;
       p_idempotency_key: string;
       p_reason: string;
     }) => Promise<{ data: string | null; error: { message: string } | null }>;
@@ -30,6 +31,7 @@ export async function recordCheeseCut(
     p_stick_weight_kg: request.stickWeightKg,
     p_trim_weight_kg: request.trimWeightKg,
     p_waste_weight_kg: request.wasteWeightKg,
+    p_expiration_date: request.expirationDate,
     p_idempotency_key: request.idempotencyKey,
     p_reason: request.reason,
   });
@@ -42,6 +44,32 @@ export async function recordCheeseGrating(
   supabase: TypedSupabaseClient,
   request: CheeseGratingRequest,
 ): Promise<string> {
+  if (request.sourceType === 'raw_cheddar') {
+    const client = supabase as unknown as {
+      rpc: (name: 'record_cheese_grating_from_raw_material', args: {
+        p_source_lot_id: string;
+        p_grated_material_id: string;
+        p_source_quantity_kg: number;
+        p_grated_weight_kg: number;
+        p_waste_weight_kg: number;
+        p_idempotency_key: string;
+        p_reason: string;
+      }) => Promise<{ data: string | null; error: { message: string } | null }>;
+    };
+    const { data, error } = await client.rpc('record_cheese_grating_from_raw_material', {
+      p_source_lot_id: request.sourceLotId,
+      p_grated_material_id: request.gratedMaterialId,
+      p_source_quantity_kg: request.sourceQuantityKg,
+      p_grated_weight_kg: request.gratedWeightKg,
+      p_waste_weight_kg: request.wasteWeightKg,
+      p_idempotency_key: request.idempotencyKey,
+      p_reason: request.reason,
+    });
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error('El rallado de cheddar no devolvió su identificador.');
+    return data;
+  }
+
   const client = supabase as unknown as {
     rpc: (name: 'record_cheese_grating', args: {
       p_trim_lot_id: string;
@@ -49,16 +77,18 @@ export async function recordCheeseGrating(
       p_source_quantity_kg: number;
       p_grated_weight_kg: number;
       p_waste_weight_kg: number;
+      p_expiration_date: string | null;
       p_idempotency_key: string;
       p_reason: string;
     }) => Promise<{ data: string | null; error: { message: string } | null }>;
   };
   const { data, error } = await client.rpc('record_cheese_grating', {
-    p_trim_lot_id: request.trimLotId,
+    p_trim_lot_id: request.sourceLotId,
     p_grated_material_id: request.gratedMaterialId,
     p_source_quantity_kg: request.sourceQuantityKg,
     p_grated_weight_kg: request.gratedWeightKg,
     p_waste_weight_kg: request.wasteWeightKg,
+    p_expiration_date: null,
     p_idempotency_key: request.idempotencyKey,
     p_reason: request.reason,
   });
@@ -78,6 +108,7 @@ export async function recordHamGrating(
       p_source_quantity_kg: number;
       p_grated_weight_kg: number;
       p_waste_weight_kg: number;
+      p_expiration_date: string;
       p_idempotency_key: string;
       p_reason: string;
     }) => Promise<{ data: string | null; error: { message: string } | null }>;
@@ -88,6 +119,7 @@ export async function recordHamGrating(
     p_source_quantity_kg: request.sourceQuantityKg,
     p_grated_weight_kg: request.gratedWeightKg,
     p_waste_weight_kg: request.wasteWeightKg,
+    p_expiration_date: request.expirationDate,
     p_idempotency_key: request.idempotencyKey,
     p_reason: request.reason,
   });

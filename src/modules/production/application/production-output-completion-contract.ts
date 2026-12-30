@@ -31,6 +31,16 @@ export type ProductionMassLotSurplusInput =
     lotSurpluses: unknown;
   };
 
+export type MeasuredIntermediateOutputCompletionRequest = Readonly<{
+  productionOrderId: string;
+  actualMassQuantity: number;
+  lotSurpluses: readonly Readonly<{
+    productLotId: string;
+    surplusQuantity: number;
+  }>[];
+  idempotencyKey: string;
+}>;
+
 function requiredUuid(
   value: unknown,
   message: string,
@@ -211,4 +221,46 @@ export function buildProductionMassLotSurplusRequest(
   }
 
   return Object.freeze({ ...completion, lotSurpluses });
+}
+
+export function buildMeasuredIntermediateOutputCompletionRequest(input: {
+  productionOrderId: unknown;
+  actualMassQuantity: unknown;
+  lotSurpluses: unknown;
+  idempotencyKey: unknown;
+}): MeasuredIntermediateOutputCompletionRequest {
+  const productionOrderId = requiredUuid(
+    input.productionOrderId,
+    'La orden de producción no es válida.',
+  );
+  const idempotencyKey = requiredUuid(
+    input.idempotencyKey,
+    'La clave de idempotencia no es válida.',
+  );
+  const actualMassQuantity = nonNegativeKg(input.actualMassQuantity);
+  if (actualMassQuantity <= 0) {
+    throw new Error('El peso real del lote debe ser positivo.');
+  }
+  if (!Array.isArray(input.lotSurpluses) || input.lotSurpluses.length === 0) {
+    throw new Error('Registra el sobrante pesado de cada lote intermedio.');
+  }
+  const lotSurpluses = input.lotSurpluses.map((value) => {
+    if (!value || typeof value !== 'object') {
+      throw new Error('La lista de sobrantes por lote no es válida.');
+    }
+    const item = value as Record<string, unknown>;
+    return Object.freeze({
+      productLotId: requiredUuid(item.productLotId, 'Un lote intermedio no es válido.'),
+      surplusQuantity: nonNegativeKg(item.surplusQuantity),
+    });
+  });
+  if (new Set(lotSurpluses.map((item) => item.productLotId)).size !== lotSurpluses.length) {
+    throw new Error('Registra cada lote intermedio una sola vez.');
+  }
+  return Object.freeze({
+    productionOrderId,
+    actualMassQuantity,
+    lotSurpluses: Object.freeze(lotSurpluses),
+    idempotencyKey,
+  });
 }

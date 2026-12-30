@@ -16,8 +16,33 @@ export default async function StorageObservationsPage() {
       .order('specification_code')
       .order('version', { ascending: false }),
   ]);
+  const missingSchemaError = [observationsResult.error, specificationsResult.error]
+    .find((error) => error && ['42P01', 'PGRST205'].includes(error.code));
+  if (missingSchemaError) {
+    return (
+      <main className="mx-auto max-w-5xl space-y-6 p-6">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-3xl font-bold">Observaciones de conservación</h1>
+            <p className="mt-2 text-sm text-gray-600">Evidencia actual para revisión de Calidad.</p>
+          </div>
+          <Link href="/qa" className="rounded border px-4 py-2">Volver a Calidad</Link>
+        </header>
+        <section role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-5">
+          <h2 className="font-semibold">La función todavía no está instalada en la base conectada</h2>
+          <p className="mt-2 text-sm">
+            Falta aplicar <code>20270105000000_draft_prepared_storage_specs_and_observations.sql</code>
+            {' '}en la base de desarrollo. Hasta entonces no se pueden consultar ni guardar observaciones.
+            Este aviso no cambia ni libera ningún lote.
+          </p>
+          <p className="mt-2 text-xs text-amber-900">Código de base de datos: {missingSchemaError.code}</p>
+        </section>
+      </main>
+    );
+  }
   if (observationsResult.error || specificationsResult.error) {
-    throw new Error('No fue posible consultar las observaciones de conservación.');
+    const errorCode = observationsResult.error?.code ?? specificationsResult.error?.code ?? 'desconocido';
+    throw new Error(`No fue posible consultar las observaciones de conservación (código ${errorCode}).`);
   }
 
   const observations = observationsResult.data ?? [];

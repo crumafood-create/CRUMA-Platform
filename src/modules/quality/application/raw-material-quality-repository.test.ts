@@ -10,6 +10,7 @@ import {
   releasePreparedIngredientQualityLot,
   retainPreparedIngredientForStorageCorrection,
   recordRawMaterialQualityInspection,
+  recordProductLotStorageObservation,
 } from './quality-control-repository';
 
 describe('repositorio de calidad de materia prima', () => {
@@ -199,6 +200,78 @@ describe('repositorio de calidad de materia prima', () => {
       {
         p_inspection_id: 'inspection-1',
         p_reason: 'Legacy prepared lot was stored dry',
+      },
+    ]]);
+  });
+});
+
+describe('observación de almacenamiento de lote preparado', () => {
+  it('persiste estados desconocidos y lecturas medidas por separado', async () => {
+    const calls: unknown[] = [];
+    const client = {
+      rpc: async (...args: unknown[]) => {
+        calls.push(args);
+        return { data: 'storage-observation-1', error: null };
+      },
+    } as unknown as TypedSupabaseClient;
+    const request = {
+      productLotId: 'product-lot-1',
+      referenceStatus: 'unknown',
+      reference: null,
+      observedAtStatus: 'not_observed',
+      observedAtLocal: null,
+      lotNumberStatus: 'observed',
+      observedLotNumber: 'HAM-GRATED-TEST-01',
+      expirationStatus: 'unknown',
+      observedExpirationDate: null,
+      locationStatus: 'observed',
+      observedLocationId: 'location-1',
+      conditionStatus: 'observed',
+      observedCondition: 'refrigerated',
+      packageIntegrity: 'intact',
+      productTemperature: {
+        status: 'not_measured',
+        celsius: null,
+        measured: null,
+        instrument: null,
+      },
+      refrigeratorTemperature: {
+        status: 'measured',
+        celsius: 3.5,
+        measured: 'aire del refrigerador',
+        instrument: 'TERM-01',
+      },
+      notes: null,
+    } as const;
+
+    await expect(
+      recordProductLotStorageObservation(client, request),
+    ).resolves.toBe('storage-observation-1');
+    expect(calls).toEqual([[
+      'record_product_lot_storage_observation', {
+        p_product_lot_id: 'product-lot-1',
+        p_reference_status: 'unknown',
+        p_reference: null,
+        p_observed_at_status: 'not_observed',
+        p_observed_at_local: null,
+        p_lot_number_status: 'observed',
+        p_observed_lot_number: 'HAM-GRATED-TEST-01',
+        p_expiration_status: 'unknown',
+        p_observed_expiration_date: null,
+        p_location_status: 'observed',
+        p_observed_location_id: 'location-1',
+        p_condition_status: 'observed',
+        p_observed_condition: 'refrigerated',
+        p_package_integrity: 'intact',
+        p_product_temperature_status: 'not_measured',
+        p_product_temperature_c: null,
+        p_product_temperature_measured: null,
+        p_product_temperature_instrument: null,
+        p_refrigerator_temperature_status: 'measured',
+        p_refrigerator_temperature_c: 3.5,
+        p_refrigerator_temperature_measured: 'aire del refrigerador',
+        p_refrigerator_temperature_instrument: 'TERM-01',
+        p_notes: null,
       },
     ]]);
   });

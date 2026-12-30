@@ -84,6 +84,12 @@ export default async function QualityPage() {
             Retención y cierres
           </Link>
           <Link
+            href="/qa/storage-observations"
+            className="rounded border px-4 py-2"
+          >
+            Observaciones de conservación
+          </Link>
+          <Link
             href="/qa/create"
             className="rounded border px-4 py-2"
           >

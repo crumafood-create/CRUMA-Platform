@@ -7952,6 +7952,150 @@ export type Database = {
           },
         ]
       }
+      quality_storage_observations: {
+        Row: {
+          condition_status: string
+          decision_status: string
+          expiration_status: string
+          id: string
+          location_status: string
+          lot_number_status: string
+          notes: string | null
+          observed_at_local: string | null
+          observed_at_status: string
+          observed_condition: string | null
+          observed_expiration_date: string | null
+          observed_location_id: string | null
+          observed_location_name: string | null
+          observed_lot_number: string | null
+          package_integrity: string
+          product_lot_id: string
+          product_temperature_c: number | null
+          product_temperature_instrument: string | null
+          product_temperature_measured: string | null
+          product_temperature_status: string
+          recorded_at: string
+          recorded_by: string
+          refrigerator_temperature_c: number | null
+          refrigerator_temperature_instrument: string | null
+          refrigerator_temperature_measured: string | null
+          refrigerator_temperature_status: string
+          reference: string | null
+          reference_status: string
+          specification_id: string | null
+          observed_at_timezone: string
+        }
+        Insert: {
+          condition_status: string
+          decision_status?: string
+          expiration_status: string
+          id?: string
+          location_status: string
+          lot_number_status: string
+          notes?: string | null
+          observed_at_local?: string | null
+          observed_at_status: string
+          observed_condition?: string | null
+          observed_expiration_date?: string | null
+          observed_location_id?: string | null
+          observed_location_name?: string | null
+          observed_lot_number?: string | null
+          package_integrity: string
+          product_lot_id: string
+          product_temperature_c?: number | null
+          product_temperature_instrument?: string | null
+          product_temperature_measured?: string | null
+          product_temperature_status: string
+          recorded_at?: string
+          recorded_by: string
+          refrigerator_temperature_c?: number | null
+          refrigerator_temperature_instrument?: string | null
+          refrigerator_temperature_measured?: string | null
+          refrigerator_temperature_status: string
+          reference?: string | null
+          reference_status: string
+          specification_id?: string | null
+          observed_at_timezone?: string
+        }
+        Update: {
+          condition_status?: string
+          decision_status?: string
+          expiration_status?: string
+          id?: string
+          location_status?: string
+          lot_number_status?: string
+          notes?: string | null
+          observed_at_local?: string | null
+          observed_at_status?: string
+          observed_condition?: string | null
+          observed_expiration_date?: string | null
+          observed_location_id?: string | null
+          observed_location_name?: string | null
+          observed_lot_number?: string | null
+          package_integrity?: string
+          product_lot_id?: string
+          product_temperature_c?: number | null
+          product_temperature_instrument?: string | null
+          product_temperature_measured?: string | null
+          product_temperature_status?: string
+          recorded_at?: string
+          recorded_by?: string
+          refrigerator_temperature_c?: number | null
+          refrigerator_temperature_instrument?: string | null
+          refrigerator_temperature_measured?: string | null
+          refrigerator_temperature_status?: string
+          reference?: string | null
+          reference_status?: string
+          specification_id?: string | null
+          observed_at_timezone?: string
+        }
+        Relationships: []
+      }
+      quality_storage_specifications: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          id: string
+          product_id: string
+          proposed_max_temperature_c: number | null
+          proposed_min_temperature_c: number | null
+          required_controls: Json
+          specification_code: string
+          status: string
+          storage_condition: string
+          version: number
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          id?: string
+          product_id: string
+          proposed_max_temperature_c?: number | null
+          proposed_min_temperature_c?: number | null
+          required_controls: Json
+          specification_code: string
+          status?: string
+          storage_condition: string
+          version: number
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          id?: string
+          product_id?: string
+          proposed_max_temperature_c?: number | null
+          proposed_min_temperature_c?: number | null
+          required_controls?: Json
+          specification_code?: string
+          status?: string
+          storage_condition?: string
+          version?: number
+        }
+        Relationships: []
+      }
       quality_release_decisions: {
         Row: {
           approved_at: string
@@ -10312,6 +10456,33 @@ export type Database = {
       }
       close_quality_retention_day: {
         Args: { p_close_date: string }
+        Returns: string
+      }
+      record_product_lot_storage_observation: {
+        Args: {
+          p_condition_status: string
+          p_expiration_status: string
+          p_lot_number_status: string
+          p_notes: string | null
+          p_observed_at_local: string | null
+          p_observed_at_status: string
+          p_observed_condition: string | null
+          p_observed_expiration_date: string | null
+          p_observed_location_id: string | null
+          p_observed_lot_number: string | null
+          p_package_integrity: string
+          p_product_lot_id: string
+          p_product_temperature_c: number | null
+          p_product_temperature_instrument: string | null
+          p_product_temperature_measured: string | null
+          p_product_temperature_status: string
+          p_reference: string | null
+          p_reference_status: string
+          p_refrigerator_temperature_c: number | null
+          p_refrigerator_temperature_instrument: string | null
+          p_refrigerator_temperature_measured: string | null
+          p_refrigerator_temperature_status: string
+        }
         Returns: string
       }
       complete_production_order_with_mass_lot_yield: {

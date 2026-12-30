@@ -8,6 +8,73 @@ import type {
   UnderThresholdFrozenLotQualityDecisionRequest,
   RawMaterialQualityInspectionRequest,
 } from './quality-control-contract';
+import type {
+  ProductLotStorageObservationRequest,
+} from './storage-observation-contract';
+
+export async function recordProductLotStorageObservation(
+  supabase: TypedSupabaseClient,
+  request: ProductLotStorageObservationRequest,
+): Promise<string> {
+  const client = supabase as unknown as {
+    rpc: (name: 'record_product_lot_storage_observation', args: {
+      p_product_lot_id: string;
+      p_reference_status: string;
+      p_reference: string | null;
+      p_observed_at_status: string;
+      p_observed_at_local: string | null;
+      p_lot_number_status: string;
+      p_observed_lot_number: string | null;
+      p_expiration_status: string;
+      p_observed_expiration_date: string | null;
+      p_location_status: string;
+      p_observed_location_id: string | null;
+      p_condition_status: string;
+      p_observed_condition: string | null;
+      p_package_integrity: string;
+      p_product_temperature_status: string;
+      p_product_temperature_c: number | null;
+      p_product_temperature_measured: string | null;
+      p_product_temperature_instrument: string | null;
+      p_refrigerator_temperature_status: string;
+      p_refrigerator_temperature_c: number | null;
+      p_refrigerator_temperature_measured: string | null;
+      p_refrigerator_temperature_instrument: string | null;
+      p_notes: string | null;
+    }) => Promise<{ data: string | null; error: { message: string } | null }>;
+  };
+  const { data, error } = await client.rpc(
+    'record_product_lot_storage_observation',
+    {
+      p_product_lot_id: request.productLotId,
+      p_reference_status: request.referenceStatus,
+      p_reference: request.reference,
+      p_observed_at_status: request.observedAtStatus,
+      p_observed_at_local: request.observedAtLocal,
+      p_lot_number_status: request.lotNumberStatus,
+      p_observed_lot_number: request.observedLotNumber,
+      p_expiration_status: request.expirationStatus,
+      p_observed_expiration_date: request.observedExpirationDate,
+      p_location_status: request.locationStatus,
+      p_observed_location_id: request.observedLocationId,
+      p_condition_status: request.conditionStatus,
+      p_observed_condition: request.observedCondition,
+      p_package_integrity: request.packageIntegrity,
+      p_product_temperature_status: request.productTemperature.status,
+      p_product_temperature_c: request.productTemperature.celsius,
+      p_product_temperature_measured: request.productTemperature.measured,
+      p_product_temperature_instrument: request.productTemperature.instrument,
+      p_refrigerator_temperature_status: request.refrigeratorTemperature.status,
+      p_refrigerator_temperature_c: request.refrigeratorTemperature.celsius,
+      p_refrigerator_temperature_measured: request.refrigeratorTemperature.measured,
+      p_refrigerator_temperature_instrument: request.refrigeratorTemperature.instrument,
+      p_notes: request.notes,
+    },
+  );
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('La observación no devolvió un identificador.');
+  return data;
+}
 
 export async function decideUnderThresholdFrozenLotQuality(
   supabase: TypedSupabaseClient,

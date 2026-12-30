@@ -23,6 +23,7 @@ import {
   recordProductLotQualitySampleInspection as persistProductLotQualitySampleInspection,
   recordQualityInspection as persistQualityInspection,
   recordRawMaterialQualityInspection as persistRawMaterialQualityInspection,
+  recordProductLotStorageObservation as persistProductLotStorageObservation,
   recordPreparedIngredientQualityInspection as persistPreparedIngredientQualityInspection,
   releasePreparedIngredientQualityLot as persistPreparedIngredientQualityRelease,
   retainPreparedIngredientForStorageCorrection as persistPreparedIngredientStorageCorrection,
@@ -35,6 +36,27 @@ import {
   disposeFinishedProductNonconformance as
     persistFinishedProductNonconformanceDisposition,
 } from '@/modules/production/application/finished-product-nonconformance-disposition-repository';
+import {
+  buildProductLotStorageObservationRequest,
+} from '@/modules/quality/application/storage-observation-contract';
+
+export async function recordProductLotStorageObservation(
+  formData: FormData,
+): Promise<void> {
+  const { supabase } = await requireTypedAuthorizedAction(
+    PERMISSIONS.QUALITY_INSPECTION_MANAGE,
+  );
+  const request = buildProductLotStorageObservationRequest(formData);
+  const observationId = await persistProductLotStorageObservation(
+    supabase,
+    request,
+  );
+  revalidatePath('/qa');
+  revalidatePath('/qa/storage-observations/create');
+  revalidatePath('/inventory/lot-transfers');
+  revalidatePath('/lots');
+  redirect(`/qa/storage-observations/${observationId}`);
+}
 
 export async function decideUnderThresholdFrozenLotQuality(
   formData: FormData,
